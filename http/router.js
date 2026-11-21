@@ -1,4 +1,4 @@
-const { assertNoDuplicateJsonKeys } = require('@neuraiproject/neurai-rpc');
+const { assertNoDuplicateJsonKeys, DEPIN_RPC_PROTOCOL } = require('@neuraiproject/neurai-rpc');
 const { parse, LosslessNumber } = require('lossless-json');
 function rejectNumberImpersonation(_key, value) {
   if (value && typeof value === 'object' && value.isLosslessNumber === true && !(value instanceof LosslessNumber)) {
@@ -12,13 +12,13 @@ const JSON_LIMIT = 2 * 1024 * 1024;
 
 const POST_ROUTES = { '/rpc': 'handleRpc' };
 // DePIN protocol 1 endpoints. The service no longer requests challenges or
-// relays signed calls on a client's behalf: with protocol 2 the client does
+// relays signed calls on a client's behalf: the client does
 // that itself through POST /rpc. Kept for one release as 410 Gone.
 const GONE_ROUTES = ['/depin', '/depin/challenge'];
 const GONE_BODY = {
   error: 'Gone',
   description:
-    'DePIN protocol 2: call POST /rpc with the depin* methods. The client requests challenges, signs and encrypts itself; this service no longer does it on its behalf.',
+    `Use the depin* methods on POST /rpc with DePIN RPC ${DEPIN_RPC_PROTOCOL}. Request challenges, sign and encrypt in the client.`,
 };
 const API_PATHS = ['/whitelist', '/getCache', '/settings', ...Object.keys(POST_ROUTES), ...GONE_ROUTES];
 

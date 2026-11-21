@@ -1,5 +1,5 @@
 const http = require('http');
-const { getRPC, parseRpcJson } = require('@neuraiproject/neurai-rpc');
+const { createDepinNodeRouter, getRPC, parseRpcJson } = require('@neuraiproject/neurai-rpc');
 const { create } = require('../../http');
 const { parse } = require('lossless-json');
 const listen = server => new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -37,6 +37,33 @@ test('raw HTTP parameters survive proxy and real RPC client; replies and cache s
     expect((await fetch(url + '/rpc')).status).toBe(405);
   } finally { await close(server); await close(upstream); }
 });
+test('HTTP forwards RPC 6 bootstrap and reports the supported version to RPC 5 clients', async () => {
+  const forward = jest.fn().mockResolvedValue({ protocol: 6, body_kind: 0, body: '00' });
+  const route = createDepinNodeRouter(() => [{ rpc: forward }], () => 'a'.repeat(64));
+  const rpc = async (method, params) => (await route(method, params)).rpc(method, params);
+  const service = create({ enabled: true }, {}, { nodeDeps, rpc });
+  const server = http.createServer(service.handleRequest);
+  await listen(server);
+  const method = 'depingetmsginfo';
+  const request = protocol => fetch(`http://127.0.0.1:${server.address().port}/rpc`, {
+    method: 'POST',
+    body: JSON.stringify({ method, params: [{ protocol, request_id: 'a'.repeat(64), timestamp_ms: 1 }] }),
+  });
+  try {
+    const current = await request(6);
+    expect(current.status).toBe(200);
+    expect((await current.json()).result.protocol).toBe(6);
+    const legacy = await request(5);
+    expect(legacy.status).toBe(500);
+    expect((await legacy.json()).error).toMatchObject({
+      code: -8, data: { depin_error: 'unsupported_protocol', expected_protocol: 6 },
+    });
+    expect(forward).toHaveBeenCalledTimes(1);
+  } finally {
+    await close(server);
+  }
+});
+
 test('live coin/spend queries bypass cache and old rejected promise cannot remove replacement', () => {
   const cache = require('../../http/cache-service').create();
   expect(cache.shouldCache('gettxout')).toBe(false);

@@ -80,7 +80,7 @@ services:
       NEURAI_NODE_URL: "http://neuraid:${NODE_RPC_PORT:-19001}"
       NEURAI_RPC_USER: "${NODE_RPC_USER:-neurai}"
       NEURAI_RPC_PASSWORD: "${NODE_RPC_PASSWORD:-changeme}"
-      # DePIN protocol 2 is relayed through NEURAI_NODE_URL when the node
+      # DePIN RPC 6 is relayed through NEURAI_NODE_URL when the node
       # serves it; the official v1.0.6 image does not, so depin* calls are
       # answered by the node with an error. Quota for depin* per IP (HTTP+WSS).
       SERVICE_DEPIN_RATE_LIMIT: "${SERVICE_DEPIN_RATE_LIMIT:-${PROXY_DEPIN_RATE_LIMIT:-60}}"

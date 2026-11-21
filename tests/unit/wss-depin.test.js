@@ -27,9 +27,9 @@ beforeEach(() => {
   jest.spyOn(nodeHealth, 'isSyncing').mockReturnValue(false);
 });
 
-// RPC 5 request objects pass through exactly; chain query parameters stay positional.
+// RPC 6 request objects pass through exactly; chain query parameters stay positional.
 const request = {
-  protocol: 5,
+  protocol: 6,
   request_id: '11'.repeat(32),
   timestamp_ms: 123,
   network: 'aa'.repeat(32),
@@ -180,11 +180,18 @@ test('RPC2/3/4 positional shapes are refused before reaching a node', async () =
   }
   expect(callRPC).not.toHaveBeenCalled();
 });
+test('RPC 5 requests return the supported protocol before forwarding', async () => {
+  const e = await rejection(handlers['depin.msg_info'](session(), [{ ...request, protocol: 5 }], ctx));
+  expect(e.code).toBe(ERROR_CODES.INVALID_PARAMS);
+  expect(e.extra).toMatchObject({ node_code: -8, data: { depin_error: 'unsupported_protocol', expected_protocol: 6 } });
+  expect(callRPC).not.toHaveBeenCalled();
+});
+
 test('WSS cursor integers above 2^53 reach RPC as exact numeric tokens', async () => {
   const { parseMessage } = require('../../wss/protocol');
   const { stringifyRpcJson } = require('@neuraiproject/neurai-rpc');
   const msg = parseMessage(
-    '{"id":1,"method":"depin.receive_seq","params":[{"protocol":5,"args":{"cursor":{"after_seq":9007199254740993}}}]}',
+    '{"id":1,"method":"depin.receive_seq","params":[{"protocol":6,"args":{"cursor":{"after_seq":9007199254740993}}}]}',
   );
   callRPC.mockResolvedValue({ encrypted: '00', poolsig: 'signature' });
   await handlers[msg.method](session(), msg.params, ctx);
@@ -192,13 +199,13 @@ test('WSS cursor integers above 2^53 reach RPC as exact numeric tokens', async (
 });
 test('node error data survives transport; no signed envelope is unwrapped by the service', async () => {
   callRPC.mockRejectedValue({
-    error: { code: -8, message: 'bad request', data: { depin_error: 'unsupported_protocol', expected_protocol: 5 } },
+    error: { code: -8, message: 'bad request', data: { depin_error: 'unsupported_protocol', expected_protocol: 6 } },
   });
   const e = await rejection(handlers['depin.receive_seq'](session(), [request], ctx));
-  expect(e.extra.data).toEqual({ depin_error: 'unsupported_protocol', expected_protocol: 5 });
+  expect(e.extra.data).toEqual({ depin_error: 'unsupported_protocol', expected_protocol: 6 });
 });
 
 test('WSS rejects equal duplicate fields before forwarding a signed request',()=>{
  const {parseMessage}=require('../../wss/protocol');
- expect(parseMessage('{"id":1,"method":"depin.receive_seq","params":[{"protocol":5,"protocol":5}]}')).toBeNull();
+ expect(parseMessage('{"id":1,"method":"depin.receive_seq","params":[{"protocol":6,"protocol":6}]}')).toBeNull();
 });

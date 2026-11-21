@@ -4,7 +4,7 @@ Backend services for Neurai mobile and light wallets. Holds a persistent
 WebSocket per client, lets it subscribe to addresses, and pushes events when
 balances, mempool state, the chain tip or the node's sync state change — so
 the wallet never polls. Also relays the Neurai DePIN messaging RPCs
-(RPC 5) over the same connection and over HTTP. Future home for native
+(RPC 6) over the same connection and over HTTP. Future home for native
 address indexing.
 
 This is **not** a generic Electrum/ElectrumX-compatible server. The wire
@@ -81,7 +81,7 @@ POST-only route answers `GET` with `405` and `Allow: POST`.
 - Node-health monitoring: a 10s poll of `getblockchaininfo` gates methods
   that depend on a synced chain and emits `node.synced` / `node.syncing`
   on transitions.
-- DePIN RPC 5 relay: `depin.*` over WSS and `depin*` over `POST /rpc`,
+- DePIN RPC 6 relay: `depin.*` over WSS and `depin*` over `POST /rpc`,
   with one per-IP quota shared by both transports.
 - Docker setup for the testnet service stack, with tests kept under `tests/`.
 
@@ -222,7 +222,7 @@ with that fix (DePIN-Test `b96c49f` and `a9f7ca5` for the asset reads,
 - `address.get_state` with composite cursor pagination (history + UTXOs),
   assets projection, and per-asset history rows
 - `tx.broadcast`
-- `depin.*` — DePIN RPC 5 name translations over the node RPC
+- `depin.*` — DePIN RPC 6 name translations over the node RPC
 - Push events: `chain.tip`, `chain.reorg`, `address.changed` (with
   `touched_assets` in delta), `node.synced`, `node.syncing`
 - ZMQ subscriber (`zeromq` optional dep) + mempool polling fallback
@@ -299,16 +299,16 @@ values and negative deltas; parse them as `BigInt`. The examples below use
 | `depin.list_holders` | `[asset]` | `listdepinholders` result | **yes** |
 | `depin.list_addresses` | `[asset, count?, start?]` | `listdepinaddresses` result | **yes** |
 | `depin.get_pubkey` | `[address]` | `getpubkey` result | **yes** |
-| `depin.ancestor_recipients` | `[request]` / `{request}` | opaque RPC 5 signed reply | no |
-| `depin.msg_info` | `[request]` / `{request}` | opaque RPC 5 signed reply | no |
-| `depin.pool_stats` | `[request]` / `{request}` | opaque RPC 5 signed reply | no |
-| `depin.mcp_status` | `[request]` / `{request}` | opaque RPC 5 signed reply | no |
-| `depin.challenge` | `[request]` / `{request}` | opaque RPC 5 signed reply | no |
-| `depin.receive_msg` | `[request]` / `{request}` | opaque RPC 5 signed reply | no |
-| `depin.receive_seq` | `[request]` / `{request}` | opaque RPC 5 signed reply | no |
-| `depin.sections` | `[request]` / `{request}` | opaque RPC 5 signed reply | no |
-| `depin.clear_msg` | `[request]` / `{request}` | opaque RPC 5 signed reply | no |
-| `depin.submit_msg` | `[request]` / `{request}` | opaque RPC 5 signed reply | no |
+| `depin.ancestor_recipients` | `[request]` / `{request}` | opaque RPC 6 signed reply | no |
+| `depin.msg_info` | `[request]` / `{request}` | opaque RPC 6 signed reply | no |
+| `depin.pool_stats` | `[request]` / `{request}` | opaque RPC 6 signed reply | no |
+| `depin.mcp_status` | `[request]` / `{request}` | opaque RPC 6 signed reply | no |
+| `depin.challenge` | `[request]` / `{request}` | opaque RPC 6 signed reply | no |
+| `depin.receive_msg` | `[request]` / `{request}` | opaque RPC 6 signed reply | no |
+| `depin.receive_seq` | `[request]` / `{request}` | opaque RPC 6 signed reply | no |
+| `depin.sections` | `[request]` / `{request}` | opaque RPC 6 signed reply | no |
+| `depin.clear_msg` | `[request]` / `{request}` | opaque RPC 6 signed reply | no |
+| `depin.submit_msg` | `[request]` / `{request}` | opaque RPC 6 signed reply | no |
 
 Every `depin.*` method is a name translation over the corresponding node RPC:
 request objects are forwarded intact (`[...]` or `{args: [...]}`),
@@ -584,9 +584,9 @@ The wallet can display a real progress bar and retry every `retry_after_seconds`
 When the node finishes syncing, the server pushes `node.synced` to all
 connected sessions — no need to keep polling.
 
-### DePIN RPC 5
+### DePIN RPC 6
 
-Use neurai-depin-msg 4.x with a node implementing RPC 5. The service keeps no client keys/challenges and never decrypts or signs a client's request. Every messaging RPC, bootstrap included, receives one request object. WSS takes `[request]`, `{args:[request]}` or `{request}`; HTTP forwards the standard single JSON-RPC request parameter. Protocol 2/3/4 signatures and positional messaging forms are rejected.
+Use `@neuraiproject/neurai-depin-msg` 5.x with a node implementing RPC 6. The service keeps no client keys/challenges and never decrypts or signs a client's request. Every messaging RPC, bootstrap included, receives one request object. WSS takes `[request]`, `{args:[request]}` or `{request}`; HTTP forwards the standard single JSON-RPC request parameter. Protocol 2/3/4/5 signatures and positional messaging forms are rejected.
 
 | WSS alias | Node RPC |
 | --- | --- |
@@ -602,7 +602,7 @@ Use neurai-depin-msg 4.x with a node implementing RPC 5. The service keeps no cl
 | `depin.clear_msg` | `depinclearmsg` |
 
 ```json
-{"id":1,"method":"depin.msg_info","params":[{"protocol":5,"request_id":"<64 lowercase random hex characters>","timestamp_ms":1792660000000}]}
+{"id":1,"method":"depin.msg_info","params":[{"protocol":6,"request_id":"<64 lowercase random hex characters>","timestamp_ms":1792660000000}]}
 ```
 
 The client binds each response to its locally computed request hash, expected genesis, pinned pool, instance and confidentiality kind, verifies `poolsig`, then opens the body. Private requests sign the complete method/arguments and membership revision. A signed membership change means refreshing recipients and renewing all old receive/admin nonces; preserve the admission cursor if its stream remains unchanged. A restart requires fresh bootstrap under the existing pin. Do not automatically replay ambiguous writes.
@@ -611,11 +611,11 @@ All request-bound methods remain uncached, including public directory/bootstrap/
 
 WSS and HTTP preserve numeric tokens and reject duplicate keys/numeric impersonation. Cursor values beyond 2^53 reach the node as exact JSON numbers. Node transport errors retain their data: HTTP uses `error.code` and `error.data`; WSS uses error `1005` with `node_code` and `data`. Signed operation errors remain inside the opaque node reply. The client must verify/decrypt those itself.
 
-Legacy and strict ECDSA identities/ECIES 2 are supported by the node/SDK. A signed directory remains the pool's statement, not independent asset-ownership proof. PQ and ESP32 firmware/library changes are deferred. Local helpers such as `depinsignrpc`, `depindecrypt`, `depinsendmsg`, `depingetmsg` and `depinpoolpkey` are not public methods.
+The node and SDK support legacy and strict ECDSA identities with ECIES envelope format 3. The SDK authenticates the operation context when opening an envelope. A signed directory remains the pool's statement, not independent asset-ownership proof. The current ESP32 firmware cannot open RPC 6 messages. Local helpers such as `depinsignrpc`, `depinopenmsg`, `depindecrypt`, `depinsendmsg`, `depingetmsg` and `depinpoolpkey` are not public methods.
 
 Abuse control still shares one per-IP DePIN budget across HTTP/WSS. The node applies its own signature/current-permission checks and per-address quotas. Ordinary chain queries keep their existing positional contracts. Pool readiness is decided by the node itself rather than the service's address-index sync gate.
 
-The service requires the updated node. Existing Docker source/image choices are not changed or deployed automatically. The published RPC transport `@neuraiproject/neurai-rpc@0.8.0` is installed from npm, with integrity pinned in `package-lock.json`.
+DePIN messaging requires an RPC 6 node and pool. The service installs `@neuraiproject/neurai-rpc@0.10.0` from the npm lockfile.
 
 ### Local stats endpoint (optional)
 
@@ -705,15 +705,11 @@ Defaults (all overridable in `.env`):
   Mainnet ships with a `CHANGE-ME-mainnet-wss-token` placeholder —
   set `SERVICE_WSS_AUTH_TOKEN` in `.env` before any internet-facing run.
 - Testnet builds the node's `DePIN-Test` branch at `NODE_SOURCE_COMMIT`
-  (default `7f1773e538c210212441bd723eb8ea3ba99a00ef`, the testnet reset of
-  2026-11-05: DePIN RPC 5, the C6 and
-  C7 pools, the privacy-pool history RPCs `getprivacypoolinfo` and
-  `getprivacypoolupdates`, the database read fixes, the silent payment and
-  channel message indexes, which the compose turns on, and the no-RBF
-  sequence rule). `NEURAI_DEPIN_ENABLED=1` and `NEURAI_DEPIN_TOKEN` configure
+  (default `ad83bd86f90b4735db425185e048f7dcbcbea35e`) for DePIN RPC 6.
+  `NEURAI_DEPIN_ENABLED=1` and `NEURAI_DEPIN_TOKEN` configure
   that node; they do not upgrade its protocol. The service relays `depin*`
   through RPC with `SERVICE_DEPIN_RATE_LIMIT=60` / `SERVICE_DEPIN_BAN_MINUTES=10`.
-  Mainnet runs the official `v1.0.6` image, which has no RPC 5.
+  Mainnet runs the official `v1.0.6` image, which has no RPC 6.
 - ZMQ subscriber connects to `tcp://neuraid:28332` automatically inside
   the Docker network. The `zeromq` npm package is in `optionalDependencies`;
   if it can't install (rare, glibc x64 has prebuilt binaries), the proxy
@@ -819,7 +815,7 @@ self-signed cert in-container at startup.
 │   ├── server.js             # https/http + ws upgrade, auth, rate limit
 │   ├── protocol.js           # message framing, error codes, version constants
 │   ├── methods.js            # core handlers (hello/ping/address.*/tx.broadcast)
-│   ├── depin-methods.js      # depin.* → node RPC name translations (RPC 5)
+│   ├── depin-methods.js      # depin.* → node RPC name translations (RPC 6)
 │   ├── common.js             # MethodError, requireHello, requireSynced
 │   ├── session.js            # per-connection state
 │   ├── subscriptions.js      # address → sessions fan-out map
@@ -1098,7 +1094,7 @@ Moving a client from the proxy:
   needs a [trusted client](#trusted-http-clients) entry; its existing RPC
   password becomes the key.
 - `signmessagewithprivkey` stays out: clients sign locally.
-- DePIN RPC 5 goes through `POST /rpc`, so one service per network can
+- DePIN RPC 6 goes through `POST /rpc`, so one service per network can
   serve the hosts that used to point at separate DePIN proxies.
 
 Deploying this version: the Compose service is now `wallet-services` (it was
@@ -1191,6 +1187,10 @@ genesis block and the node refuses to start on it. Update
 `docker/testnet/.env` to the template values, rebuild, and run the
 acceptance suite.
 
-## Published RPC 5 dependency
+## 3.0.0
 
-This checkout uses the published `@neuraiproject/neurai-rpc@0.9.1`. Run `npm ci` before starting or testing; `package-lock.json` pins the registry tarball and its SHA-512 integrity. Docker installs the same dependency from the lockfile. No local package archives are required.
+The service now requires DePIN RPC 6 for messaging over HTTP and WebSocket.
+Wallet clients use `@neuraiproject/neurai-depin-msg` 5.x for signed requests and ECIES format 3.
+The service installs the published `@neuraiproject/neurai-rpc@0.10.0` with `npm ci`.
+For existing testnet deployments, update `NODE_SOURCE_COMMIT` in `docker/testnet/.env` to the revision
+in `.env.example` before rebuilding the node and the service. The testnet genesis is unchanged.

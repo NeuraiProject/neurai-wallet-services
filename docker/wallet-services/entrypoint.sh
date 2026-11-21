@@ -17,10 +17,10 @@ set -eu
 # defines the chain); the supplied compose files set both.
 : "${NEURAI_NETWORK:=}"
 : "${NEURAI_EXPECTED_GENESIS:=}"
-# DePIN protocol 2 is served on the node's RPC port through NEURAI_NODE_URL.
+# DePIN RPC 6 is served on the node's RPC port through NEURAI_NODE_URL.
 # The protocol 1 gateway settings no longer exist on the proxy side.
 if [ -n "${NEURAI_DEPIN_ENABLED:-}${NEURAI_DEPIN_URL:-}" ]; then
-  echo "[entrypoint] NOTE: NEURAI_DEPIN_ENABLED/NEURAI_DEPIN_URL are obsolete and ignored (DePIN protocol 2 uses NEURAI_NODE_URL)." >&2
+  echo "[entrypoint] NOTE: NEURAI_DEPIN_ENABLED/NEURAI_DEPIN_URL are obsolete and ignored (DePIN RPC 6 uses NEURAI_NODE_URL)." >&2
 fi
 # depin* abuse control by origin IP, shared by HTTP and WSS: requests per IP
 # and minute, and how long an IP that went over is blocked (0 = no ban).

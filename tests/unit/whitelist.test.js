@@ -2,7 +2,7 @@ const { isWhitelisted, EXTRA_METHODS } = require('../../http/whitelist');
 const cacheServiceMod = require('../../http/cache-service');
 
 /*
-DePIN protocol 2 is served on the node's RPC port, so depin* methods go through
+DePIN RPC 6 is served on the node's RPC port, so depin* methods go through
 /rpc and the whitelist like any other method. Pin down the decisions that are
 easy to regress:
   1. which depin* methods are exposed (anything needing the node's wallet is out)
@@ -29,9 +29,10 @@ const exposed = [
 const rejected = [
   ['depingetmsg', "decrypts with the node's wallet keys"],
   ['depinsendmsg', 'signs with a wallet address'],
-  ['depinsignrpc', 'signs an RPC 5 request using the local wallet'],
+  ['depinsignrpc', 'signs an RPC 6 request using the local wallet'],
   ['depinsignrequest', "signs a challenge request with the node's wallet keys"],
   ['depinsignchallenge', "signs a challenge with the node's wallet keys"],
+  ['depinopenmsg', "opens a message with the recipient key in the node wallet"],
   ['depindecrypt', "opens an encrypted reply with the node's wallet keys"],
   ['depinpoolpkey', 'operator bootstrap of the service wallet'],
   ['listpqaddresses', 'lists PQ addresses in the wallet'],

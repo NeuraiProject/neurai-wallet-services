@@ -1,11 +1,11 @@
-const { getDepinRequest, isDepinRemoteMethod } = require('@neuraiproject/neurai-rpc');
+const { DEPIN_RPC_PROTOCOL, getDepinRequest, isDepinRemoteMethod } = require('@neuraiproject/neurai-rpc');
 const { ERROR_CODES } = require('./protocol');
 const { MethodError, requireHello, requireSynced } = require('./common');
 const { callRPC } = require('./rpc');
 const { toClientError, getRPCErrorMessage } = require('../rpcError');
 const { getSharedLimiter, isDepinMethod } = require('../depinRateLimit');
 
-// RPC 5 is forwarded intact as a single signed request object. The SDK binds
+// RPC 6 is forwarded intact as a single signed request object. The SDK binds
 // method, arguments, service identity and membership; the node owns challenges.
 // Clients verify pool signatures before opening the addressed ECIES reply.
 // Chain queries retain their separate positional API.
@@ -45,7 +45,7 @@ const REMOVED_METHODS = {
   'depin.list_pq_addresses': "listpqaddresses lists the node wallet's addresses",
 };
 
-const LEGACY_PARAMS_HINT = 'DePIN protocol 5: pass [request] or {args: [request]}; sign locally and keep the complete request intact';
+const LEGACY_PARAMS_HINT = `DePIN protocol ${DEPIN_RPC_PROTOCOL} requires a complete request in [request], {request} or {args: [request]}`;
 
 const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 

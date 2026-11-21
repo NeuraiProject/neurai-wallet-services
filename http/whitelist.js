@@ -192,7 +192,7 @@ const whitelist = [
   //"selfrevokedepin",
   //"unfreezedepin",
 
-  //== Depin messaging (protocol 2, served on the node's RPC port) ==
+  //== Depin messaging (RPC 6, served on the node's RPC port) ==
   // The client signs challenge requests and challenges, decrypts bound
   // replies, verifies poolsig against its pinned pool key and wraps
   // depinsubmitmsg in an ECIES envelope for that key. Nothing here needs the
@@ -200,12 +200,12 @@ const whitelist = [
   'depinchallenge',
   'depinclearmsg', // owner-level, challenge-authenticated
   'depingetmsginfo', // publishes the pool key (clients pin it on first use)
-  'depinlistsections', // 0 args: public section names; 4 args: address mode
+  'depinlistsections', // one request object, with public and private modes
   'depinmcpstatus',
   'depinpoolstats',
   'depinreceivemsg',
   'depinreceiveseq',
-  'depinsubmitmsg', // write, but non-custodial: {sender, encrypted} only
+  'depinsubmitmsg', // forwards a complete signed request with an encrypted payload
   // depingetpoolcontent no longer exists in the node.
 
   //== Depin — the node's OWN wallet; never exposed (spec §8.5) ==
@@ -213,6 +213,7 @@ const whitelist = [
   //"depinsendmsg",       // fromaddress must be a wallet address (signs+encrypts)
   //"depinsignrequest",   // signs a challenge request with the node's wallet keys
   //"depinsignchallenge", // signs a challenge with the node's wallet keys
+  //"depinopenmsg",      // opens a message using the recipient key in the node wallet
   //"depindecrypt",       // opens an encrypted reply with the node's wallet keys
   //"depinpoolpkey",      // operator bootstrap; depingetmsginfo publishes the key
 

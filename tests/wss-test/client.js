@@ -496,11 +496,11 @@ async function testGetStateValid() {
 }
 
 async function testDepinChallengeRequiresAddress() {
-  // RPC 5 accepts one complete request object. The protocol 1 shape
+  // RPC 6 accepts one complete request object. The protocol 1 shape
   // {address} is refused before anything reaches the node.
   await withSession(async (ws) => {
     const r = await rpc(ws, { id: 900, method: 'depin.challenge', params: { address: 'Nxxx' } });
-    if (r.error && r.error.code === 1003 && /protocol 5/i.test(r.error.message))
+    if (r.error && r.error.code === 1003 && /protocol 6/i.test(r.error.message))
       ok('depin.challenge rejects the protocol 1 {address} shape (1003)');
     else fail('depin.challenge legacy shape', JSON.stringify(r));
   });
@@ -509,7 +509,7 @@ async function testDepinChallengeRequiresAddress() {
 async function testDepinSignedRejectsMissingSignature() {
   // The service no longer signs or relays on a client's behalf: the protocol 1
   // signed methods are gone (1004 with a pointer), and the legacy
-  // {address, signature, args} shape is refused on RPC 5 methods.
+  // {address, signature, args} shape is refused on RPC 6 methods.
   await withSession(async (ws) => {
     const gone = await rpc(ws, { id: 901, method: 'depin.send_msg', params: [] });
     if (gone.error && gone.error.code === 1004) ok('depin.send_msg was retired (1004)');
@@ -524,18 +524,24 @@ async function testDepinSignedRejectsMissingSignature() {
   });
 }
 
-async function testDepinReadOnlyRoutes() {
-  // Without a real node behind, the call fails with INTERNAL_ERROR — we just
-  // verify the method is registered and routes to callRPC, not METHOD_NOT_FOUND.
+async function testDepinPoolCapabilities() {
   await withSession(async (ws) => {
-    const r = await rpc(ws, {
+    const response = await rpc(ws, {
       id: 903,
       method: 'depin.msg_info',
-      params: [{ protocol: 5, request_id: require('crypto').randomBytes(32).toString('hex'), timestamp_ms: Date.now() }],
+      params: [{ protocol: 6, request_id: require('crypto').randomBytes(32).toString('hex'), timestamp_ms: Date.now() }],
     });
-    if (r.error && r.error.code === 1005) ok('depin.msg_info routes (RPC error normalized)');
-    else if (r.result !== undefined) ok('depin.msg_info returned a result');
-    else fail('depin.msg_info routing', JSON.stringify(r));
+    const reply = response.result;
+    if (reply?.protocol !== 6 || reply.body_kind !== 0 || !reply.poolsig || typeof reply.body !== 'string') {
+      return fail('depin.msg_info RPC 6 reply', JSON.stringify(response));
+    }
+    const info = JSON.parse(Buffer.from(reply.body, 'hex').toString('utf8'));
+    if (Array.isArray(info.accepted_protocols) && info.accepted_protocols.includes(6) &&
+        Array.isArray(info.ecies_formats) && info.ecies_formats.includes(3)) {
+      ok('depin.msg_info advertises RPC 6 and ECIES format 3');
+    } else {
+      fail('depin.msg_info capabilities', JSON.stringify(info));
+    }
   });
 }
 
@@ -852,7 +858,7 @@ async function testBurst() {
   await testGetStateAssetFilterRejected();
   await testDepinChallengeRequiresAddress();
   await testDepinSignedRejectsMissingSignature();
-  await testDepinReadOnlyRoutes();
+  await testDepinPoolCapabilities();
   await testDepinUnknownMethod();
   await testLightClientIndexes();
   await testValidAddressSubscribe();

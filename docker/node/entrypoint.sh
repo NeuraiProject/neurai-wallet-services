@@ -46,7 +46,7 @@ zmqpubhashtx=${NEURAI_ZMQ_PUB_HASHTX:-$ZMQ_BIND}
 EOF
 fi
 
-# DePIN messaging (protocol 2). Served on the RPC port above: there is no
+# DePIN messaging (RPC 6). Served on the RPC port above: there is no
 # DePIN port, gateway or extra healthcheck. The pool key is derived from the
 # node's wallet (m/44'/<coin>'/200'/<change>/0), which must therefore be
 # enabled, dedicated, unencrypted and never funded. Rotating it changes the
@@ -62,7 +62,7 @@ if [ "${NEURAI_DEPIN_ENABLED:-0}" = "1" ]; then
   fi
   cat >> "$DATA_DIR/neurai.conf" <<EOF
 
-# DePIN messaging (protocol 2, on the RPC port)
+# DePIN messaging (RPC 6, on the RPC port)
 depinmsg=1
 depinmsgtoken=${NEURAI_DEPIN_TOKEN}
 depinratelimit=${NEURAI_DEPIN_RATE_LIMIT:-20}

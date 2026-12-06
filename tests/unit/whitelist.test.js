@@ -77,7 +77,7 @@ test('getnetworkinfo is public (reduced by rpcResults.js); slow or operator meth
   }
 });
 
-test.each(['getprivacypoolinfo', 'getprivacypoolupdates'])('%s is whitelisted (privacy-pool history)', method => {
+test.each(['getprivacypoolinfo', 'getprivacypoolupdates', 'getprivacypoolchunks', 'getprivacypoolchunk'])('%s is whitelisted (privacy-pool history)', method => {
   expect(isWhitelisted(method)).toBe(true);
 });
 

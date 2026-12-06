@@ -14,6 +14,10 @@ const METHODS = Object.freeze([
   // replaces several reads per pool operation. The wallet still checks every
   // transaction against its pinned instance.
   'getprivacypoolinfo', 'getprivacypoolupdates',
+  // The sealed chunks of a pool's history (node -privacypoolindex): their list
+  // with each part's SHA-256, and one part at a time (at most 1 MiB). Public
+  // data; the wallet checks every part against the list and the live opening.
+  'getprivacypoolchunks', 'getprivacypoolchunk',
   // NIP-047 light-client scanning (node -silentpaymentindex): public tweaks
   // only; the wallet applies its scan key locally. getblock verbosity 3 lets it
   // recompute a record to audit the service.

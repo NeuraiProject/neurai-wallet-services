@@ -65,6 +65,7 @@ test('the method table matches the plan: nothing wallet-bound, nothing retired',
     'depin.check_validity',
     'depin.clear_msg',
     'depin.get_pubkey',
+    'depin.kem_keys',
     'depin.list_addresses',
     'depin.list_holders',
     'depin.mcp_status',
@@ -203,6 +204,61 @@ test('node error data survives transport; no signed envelope is unwrapped by the
   });
   const e = await rejection(handlers['depin.receive_seq'](session(), [request], ctx));
   expect(e.extra.data).toEqual({ depin_error: 'unsupported_protocol', expected_protocol: 6 });
+});
+
+// RPC 7 (PQ pool): an authenticated request is the outer object sealed to the
+// pool transport key; public ones, such as depingetkemkeys, travel in clear.
+const sealed = {
+  protocol: 7,
+  network: 'aa'.repeat(32),
+  pool_address: 'tpq1zpooladdress',
+  instance_id: 'cc'.repeat(32),
+  transport_key_id: 'ff'.repeat(32),
+  kem_ct: 'ab'.repeat(1088),
+  sealed: 'cd'.repeat(4096),
+};
+const publicPQ = {
+  protocol: 7,
+  network: 'aa'.repeat(32),
+  pool_address: 'tpq1zpooladdress',
+  pool_root: '&TEST',
+  instance_id: 'cc'.repeat(32),
+  outer_hash: '00'.repeat(32),
+  membership_revision: '00'.repeat(32),
+  request_id: '11'.repeat(32),
+  timestamp_ms: 123,
+  token: '',
+  address: '',
+  challenge: '',
+  args: { addresses: ['tNholder'] },
+  signature: '',
+};
+test.each([
+  ['depin.submit_msg', 'depinsubmitmsg', sealed],
+  ['depin.receive_seq', 'depinreceiveseq', sealed],
+  ['depin.challenge', 'depinchallenge', sealed],
+  ['depin.kem_keys', 'depingetkemkeys', publicPQ],
+  ['depin.msg_info', 'depingetmsginfo', { protocol: 7, request_id: '11'.repeat(32), timestamp_ms: 123 }],
+])('RPC 7: %s forwards the request intact to %s', async (method, rpc, pqRequest) => {
+  const reply = { protocol: 7, body_kind: 1, encrypted: '00', poolsig: 'sig' };
+  callRPC.mockResolvedValue(reply);
+  expect(await handlers[method](session(), [pqRequest], ctx)).toBe(reply);
+  expect(callRPC).toHaveBeenLastCalledWith(rpc, [pqRequest]);
+  expect(await handlers[method](session(), { request: pqRequest }, ctx)).toBe(reply);
+  expect(callRPC).toHaveBeenLastCalledWith(rpc, [pqRequest]);
+});
+test('a WSS frame holds the largest sealed RPC 7 request the node accepts', () => {
+  const { MAX_PAYLOAD_BYTES } = require('../../wss/server');
+  // The node reads a sealed field of up to 2 * (2 * 81920 + 65536) hex characters
+  const largest = { ...sealed, sealed: 'cd'.repeat(2 * 81920 + 65536) };
+  const frame = JSON.stringify({ id: 4294967295, method: 'depin.submit_msg', params: [largest] });
+  expect(Buffer.byteLength(frame)).toBeLessThan(MAX_PAYLOAD_BYTES);
+});
+test('an unknown protocol names both supported ones', async () => {
+  const e = await rejection(handlers['depin.kem_keys'](session(), [{ ...publicPQ, protocol: 8 }], ctx));
+  expect(e.code).toBe(ERROR_CODES.INVALID_PARAMS);
+  expect(e.extra.data).toMatchObject({ depin_error: 'unsupported_protocol', accepted_protocols: [6, 7] });
+  expect(callRPC).not.toHaveBeenCalled();
 });
 
 test('WSS rejects equal duplicate fields before forwarding a signed request',()=>{

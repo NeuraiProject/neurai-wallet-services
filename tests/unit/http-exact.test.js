@@ -37,28 +37,69 @@ test('raw HTTP parameters survive proxy and real RPC client; replies and cache s
     expect((await fetch(url + '/rpc')).status).toBe(405);
   } finally { await close(server); await close(upstream); }
 });
-test('HTTP forwards RPC 6 bootstrap and reports the supported version to RPC 5 clients', async () => {
-  const forward = jest.fn().mockResolvedValue({ protocol: 6, body_kind: 0, body: '00' });
+// The descriptor fields the router reads to learn which pool a node serves
+const classicDescriptor = {
+  protocol: 6, network: 'aa'.repeat(32), pool_root: '&TEST', instance_id: 'bb'.repeat(32),
+  pool_pubkey: '02' + 'cc'.repeat(32), body_kind: 0, body: '00',
+};
+const pqDescriptor = {
+  protocol: 7, network: 'aa'.repeat(32), pool_root: '&TEST', instance_id: 'bb'.repeat(32),
+  pool_address: 'tpq1zpooladdress', transport_key_id: 'dd'.repeat(32), body_kind: 0, body: '00',
+};
+function depinService(forward) {
   const route = createDepinNodeRouter(() => [{ rpc: forward }], () => 'a'.repeat(64));
   const rpc = async (method, params) => (await route(method, params)).rpc(method, params);
-  const service = create({ enabled: true }, {}, { nodeDeps, rpc });
-  const server = http.createServer(service.handleRequest);
+  return http.createServer(create({ enabled: true }, {}, { nodeDeps, rpc }).handleRequest);
+}
+// HTTP parses requests with lossless-json: the protocol reaches the node as a
+// LosslessNumber, which String() turns into its exact text.
+const protocolOf = params => String(params[0].protocol);
+const bootstrap = (server, protocol) => fetch(`http://127.0.0.1:${server.address().port}/rpc`, {
+  method: 'POST',
+  body: JSON.stringify({ method: 'depingetmsginfo', params: [{ protocol, request_id: 'a'.repeat(64), timestamp_ms: 1 }] }),
+});
+test('HTTP forwards RPC 6 bootstrap and reports the supported versions to RPC 5 clients', async () => {
+  const forward = jest.fn().mockResolvedValue(classicDescriptor);
+  const server = depinService(forward);
   await listen(server);
-  const method = 'depingetmsginfo';
-  const request = protocol => fetch(`http://127.0.0.1:${server.address().port}/rpc`, {
-    method: 'POST',
-    body: JSON.stringify({ method, params: [{ protocol, request_id: 'a'.repeat(64), timestamp_ms: 1 }] }),
-  });
   try {
-    const current = await request(6);
+    const current = await bootstrap(server, 6);
     expect(current.status).toBe(200);
     expect((await current.json()).result.protocol).toBe(6);
-    const legacy = await request(5);
+    const legacy = await bootstrap(server, 5);
     expect(legacy.status).toBe(500);
     expect((await legacy.json()).error).toMatchObject({
-      code: -8, data: { depin_error: 'unsupported_protocol', expected_protocol: 6 },
+      code: -8, data: { depin_error: 'unsupported_protocol', expected_protocol: 6, accepted_protocols: [6, 7] },
     });
-    expect(forward).toHaveBeenCalledTimes(1);
+    // One discovery of the router and the client's own request; the RPC 5
+    // request never reaches a node.
+    expect(forward).toHaveBeenCalledTimes(2);
+    expect(forward.mock.calls.map(([, params]) => protocolOf(params))).toEqual(['6', '6']);
+  } finally {
+    await close(server);
+  }
+});
+test('HTTP forwards RPC 7 bootstrap to a PQ pool; RPC 6 gets its hint', async () => {
+  // A PQ pool refuses protocol 6 with an unsigned hint that names protocol 7
+  const unsupported = {
+    error: { code: -8, message: 'DePIN unsupported_protocol: this pool serves protocol 7 (pq mode)',
+      data: { depin_error: 'unsupported_protocol', expected_protocol: 7, mode: 'pq' } },
+  };
+  const forward = jest.fn(async (_method, params) => {
+    if (protocolOf(params) === '7') return pqDescriptor;
+    throw unsupported;
+  });
+  const server = depinService(forward);
+  await listen(server);
+  try {
+    const pq = await bootstrap(server, 7);
+    expect(pq.status).toBe(200);
+    expect((await pq.json()).result).toMatchObject({ protocol: 7, pool_address: 'tpq1zpooladdress' });
+    const classic = await bootstrap(server, 6);
+    expect(classic.status).toBe(500);
+    expect((await classic.json()).error).toMatchObject({
+      code: -8, data: { depin_error: 'unsupported_protocol', expected_protocol: 7 },
+    });
   } finally {
     await close(server);
   }

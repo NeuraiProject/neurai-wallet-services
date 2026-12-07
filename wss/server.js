@@ -18,7 +18,12 @@ const keepalive = require("./keepalive");
 const { describeForLog } = require("../rpcError");
 const { clientIp, resolveTrustedProxies } = require("../clientIp");
 
-const MAX_PAYLOAD_BYTES = 64 * 1024;
+// Largest frame a client may send. A DePIN RPC 7 submission of a maximal
+// message (81,920 bytes, sealed to the pool and hex-encoded) is about 340 kB,
+// and the node accepts a sealed field of up to 458,752 hex characters; 512 KiB
+// covers both with the JSON-RPC envelope. 64 KiB refused PQ submissions of
+// ordinary size and the largest classic ones.
+const MAX_PAYLOAD_BYTES = 512 * 1024;
 
 function statusText(code) {
   switch (code) {
@@ -363,4 +368,4 @@ function startChainEvents(config, httpService) {
   );
 }
 
-module.exports = { start, createRateLimiter, attachHttpService, createListener };
+module.exports = { start, createRateLimiter, attachHttpService, createListener, MAX_PAYLOAD_BYTES };

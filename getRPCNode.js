@@ -28,7 +28,7 @@ if (expected.genesis_hash) {
 // health check all go through node.rpc below.
 const rpcTimeouts = resolveRpcTimeouts(config);
 
-// DePIN RPC 6 is served on the node's own RPC port: there is no DePIN
+// DePIN RPC 6 and 7 are served on the node's own RPC port: there is no DePIN
 // URL, port or gateway any more. The protocol 1 keys are ignored with a notice.
 const OBSOLETE_NODE_KEYS = ['depin_enabled', 'depin_url'];
 
@@ -36,7 +36,7 @@ const OBSOLETE_NODE_KEYS = ['depin_enabled', 'depin_url'];
 for (const node of config.nodes) {
   const obsolete = OBSOLETE_NODE_KEYS.filter((key) => node[key] !== undefined);
   if (obsolete.length > 0) {
-    console.log(`[config] node "${node.name}": ${obsolete.join(', ')} are obsolete (DePIN RPC 6 goes through neurai_url) and ignored`);
+    console.log(`[config] node "${node.name}": ${obsolete.join(', ')} are obsolete (DePIN RPC goes through neurai_url) and ignored`);
   }
   const rpc = withTimeout(NeuraiRPC.getRPC(node.username, node.password, node.neurai_url), rpcTimeouts);
   allNodes.push({ name: node.name, rpc, neuraiUrl: node.neurai_url, active: false, healthError: null });

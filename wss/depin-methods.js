@@ -1,14 +1,16 @@
-const { DEPIN_RPC_PROTOCOL, getDepinRequest, isDepinRemoteMethod } = require('@neuraiproject/neurai-rpc');
+const { DEPIN_RPC_PROTOCOLS, getDepinRequest, isDepinRemoteMethod } = require('@neuraiproject/neurai-rpc');
 const { ERROR_CODES } = require('./protocol');
 const { MethodError, requireHello, requireSynced } = require('./common');
 const { callRPC } = require('./rpc');
 const { toClientError, getRPCErrorMessage } = require('../rpcError');
 const { getSharedLimiter, isDepinMethod } = require('../depinRateLimit');
 
-// RPC 6 is forwarded intact as a single signed request object. The SDK binds
-// method, arguments, service identity and membership; the node owns challenges.
-// Clients verify pool signatures before opening the addressed ECIES reply.
-// Chain queries retain their separate positional API.
+// RPC 6 (classic pool) and RPC 7 (PQ pool) are forwarded intact as a single
+// request object. The SDK binds method, arguments, service identity and
+// membership; the node owns challenges. An authenticated RPC 7 request arrives
+// sealed to the pool transport key, so this service sees only the pool, its
+// instance and its key. Clients verify pool signatures before opening the
+// addressed reply. Chain queries retain their separate positional API.
 
 // Chain queries. Cacheable chain state; refused while the node is syncing so
 // we never answer from a partial index.
@@ -33,6 +35,9 @@ const POOL_METHODS = {
   'depin.submit_msg': 'depinsubmitmsg',
   'depin.sections': 'depinlistsections',
   'depin.clear_msg': 'depinclearmsg',
+  // PQ pools only (RPC 7): the registered ML-KEM-768 reception keys of up to
+  // 50 addresses, read from the chain and signed by the pool.
+  'depin.kem_keys': 'depingetkemkeys',
 };
 
 // Retired with protocol 2. Registered only to answer with a pointer instead of
@@ -45,7 +50,7 @@ const REMOVED_METHODS = {
   'depin.list_pq_addresses': "listpqaddresses lists the node wallet's addresses",
 };
 
-const LEGACY_PARAMS_HINT = `DePIN protocol ${DEPIN_RPC_PROTOCOL} requires a complete request in [request], {request} or {args: [request]}`;
+const LEGACY_PARAMS_HINT = `DePIN protocol ${DEPIN_RPC_PROTOCOLS.join(' or ')} requires a complete request in [request], {request} or {args: [request]}`;
 
 const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 

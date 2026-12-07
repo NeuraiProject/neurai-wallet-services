@@ -13,8 +13,9 @@ services:
       dockerfile: Dockerfile
       args:
         BRANCH: "${NODE_BRANCH:-DePIN-Test}"
-        # Pin the RPC 6 node source so Docker rebuilds when the revision changes.
-        SOURCE_COMMIT: "${NODE_SOURCE_COMMIT:-ad83bd86f90b4735db425185e048f7dcbcbea35e}"
+        # Pin the node source (DePIN RPC 6 and the PQ mode, RPC 7) so Docker
+        # rebuilds when the revision changes.
+        SOURCE_COMMIT: "${NODE_SOURCE_COMMIT:-e155e4b8bc9ec54305ca567877d5f2489351844c}"
     restart: unless-stopped
 
     logging:
@@ -47,11 +48,13 @@ services:
       # never hold funds (see NEURAI_DEPIN_WALLET).
       NEURAI_DISABLE_WALLET: "0"
 
-      # ── DePIN messaging (RPC 6) ──────────────────────────────────────
+      # ── DePIN messaging (classic: RPC 6, pq: RPC 7) ──────────────────
       # Served on the RPC port (19101). No DePIN port, URL or gateway exists;
       # wallet-services relays the depin* RPCs through NEURAI_NODE_URL. The
       # entrypoint refuses to start without a token or with the wallet off.
       NEURAI_DEPIN_ENABLED: "1"
+      NEURAI_DEPIN_MODE: "${NEURAI_DEPIN_MODE:-classic}"
+      NEURAI_DEPIN_IDENTITY_SLOT: "${NEURAI_DEPIN_IDENTITY_SLOT:-}"
       NEURAI_DEPIN_TOKEN: "${NEURAI_DEPIN_TOKEN:-&DEPINTESTING}"
       # Per-address quota enforced by the node (challenges + submissions / min).
       NEURAI_DEPIN_RATE_LIMIT: "${NEURAI_DEPIN_RATE_LIMIT:-20}"
@@ -59,7 +62,8 @@ services:
       NEURAI_DEPIN_MESSAGE_EXPIRY: "168"
       NEURAI_DEPIN_MAX_POOL_SIZE: "100"
       NEURAI_DEPIN_MAX_RECIPIENTS: "20"
-      # Optional dedicated wallet file (empty = default wallet).
+      # Optional dedicated wallet file (empty = default wallet; depin-pq.dat
+      # in the PQ mode).
       NEURAI_DEPIN_WALLET: "${NEURAI_DEPIN_WALLET:-}"
 
       # ── Indexes ──────────────────────────────────────────────────────────
@@ -127,7 +131,7 @@ services:
       NEURAI_NODE_URL: "http://neuraid:${NODE_RPC_PORT:-19101}"
       NEURAI_RPC_USER: "${NODE_RPC_USER:-neurai}"
       NEURAI_RPC_PASSWORD: "${NODE_RPC_PASSWORD:-changeme}"
-      # DePIN RPC 6 goes through NEURAI_NODE_URL like any other RPC. The
+      # DePIN RPC 6 and 7 go through NEURAI_NODE_URL like any other RPC. The
       # service only adds a per-IP quota for depin* (shared by HTTP and WSS):
       # requests per minute, and minutes an IP that went over stays blocked.
       SERVICE_DEPIN_RATE_LIMIT: "${SERVICE_DEPIN_RATE_LIMIT:-${PROXY_DEPIN_RATE_LIMIT:-60}}"

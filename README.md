@@ -4,7 +4,8 @@ Backend services for Neurai mobile and light wallets. Holds a persistent
 WebSocket per client, lets it subscribe to addresses, and pushes events when
 balances, mempool state, the chain tip or the node's sync state change — so
 the wallet never polls. Also relays the Neurai DePIN messaging RPCs
-(RPC 6) over the same connection and over HTTP. Future home for native
+(RPC 6 for classic pools, RPC 7 for PQ pools) over the same connection and
+over HTTP. Future home for native
 address indexing.
 
 This is **not** a generic Electrum/ElectrumX-compatible server. The wire
@@ -81,7 +82,7 @@ POST-only route answers `GET` with `405` and `Allow: POST`.
 - Node-health monitoring: a 10s poll of `getblockchaininfo` gates methods
   that depend on a synced chain and emits `node.synced` / `node.syncing`
   on transitions.
-- DePIN RPC 6 relay: `depin.*` over WSS and `depin*` over `POST /rpc`,
+- DePIN RPC 6 and 7 relay: `depin.*` over WSS and `depin*` over `POST /rpc`,
   with one per-IP quota shared by both transports.
 - Docker setup for the testnet service stack, with tests kept under `tests/`.
 
@@ -222,7 +223,7 @@ with that fix (DePIN-Test `b96c49f` and `a9f7ca5` for the asset reads,
 - `address.get_state` with composite cursor pagination (history + UTXOs),
   assets projection, and per-asset history rows
 - `tx.broadcast`
-- `depin.*` — DePIN RPC 6 name translations over the node RPC
+- `depin.*` — DePIN RPC 6 and 7 name translations over the node RPC
 - Push events: `chain.tip`, `chain.reorg`, `address.changed` (with
   `touched_assets` in delta), `node.synced`, `node.syncing`
 - ZMQ subscriber (`zeromq` optional dep) + mempool polling fallback
@@ -299,20 +300,25 @@ values and negative deltas; parse them as `BigInt`. The examples below use
 | `depin.list_holders` | `[asset]` | `listdepinholders` result | **yes** |
 | `depin.list_addresses` | `[asset, count?, start?]` | `listdepinaddresses` result | **yes** |
 | `depin.get_pubkey` | `[address]` | `getpubkey` result | **yes** |
-| `depin.ancestor_recipients` | `[request]` / `{request}` | opaque RPC 6 signed reply | no |
-| `depin.msg_info` | `[request]` / `{request}` | opaque RPC 6 signed reply | no |
-| `depin.pool_stats` | `[request]` / `{request}` | opaque RPC 6 signed reply | no |
-| `depin.mcp_status` | `[request]` / `{request}` | opaque RPC 6 signed reply | no |
-| `depin.challenge` | `[request]` / `{request}` | opaque RPC 6 signed reply | no |
-| `depin.receive_msg` | `[request]` / `{request}` | opaque RPC 6 signed reply | no |
-| `depin.receive_seq` | `[request]` / `{request}` | opaque RPC 6 signed reply | no |
-| `depin.sections` | `[request]` / `{request}` | opaque RPC 6 signed reply | no |
-| `depin.clear_msg` | `[request]` / `{request}` | opaque RPC 6 signed reply | no |
-| `depin.submit_msg` | `[request]` / `{request}` | opaque RPC 6 signed reply | no |
+| `depin.ancestor_recipients` | `[request]` / `{request}` | opaque signed reply (RPC 6 or 7) | no |
+| `depin.msg_info` | `[request]` / `{request}` | opaque signed reply (RPC 6 or 7) | no |
+| `depin.pool_stats` | `[request]` / `{request}` | opaque signed reply (RPC 6 or 7) | no |
+| `depin.mcp_status` | `[request]` / `{request}` | opaque signed reply (RPC 6 or 7) | no |
+| `depin.challenge` | `[request]` / `{request}` | opaque signed reply (RPC 6 or 7) | no |
+| `depin.receive_msg` | `[request]` / `{request}` | opaque signed reply (RPC 6 or 7) | no |
+| `depin.receive_seq` | `[request]` / `{request}` | opaque signed reply (RPC 6 or 7) | no |
+| `depin.sections` | `[request]` / `{request}` | opaque signed reply (RPC 6 or 7) | no |
+| `depin.clear_msg` | `[request]` / `{request}` | opaque signed reply (RPC 6 or 7) | no |
+| `depin.submit_msg` | `[request]` / `{request}` | opaque signed reply (RPC 6 or 7) | no |
+| `depin.kem_keys` | `[request]` / `{request}` | opaque signed reply (RPC 7 only) | no |
 
 Every `depin.*` method is a name translation over the corresponding node RPC:
 request objects are forwarded intact (`[...]` or `{args: [...]}`),
-and the reply is the node's. The pool methods are not gated by this
+and the reply is the node's. A PQ pool (RPC 7) receives authenticated
+requests sealed to its ML-KEM-768 transport key, so the service sees only the
+pool address, its instance and key id; `depin.kem_keys` (`depingetkemkeys`)
+returns the registered reception keys of up to 50 addresses and exists only
+in that mode. The pool methods are not gated by this
 service's sync state because the node decides access against its own index.
 Retired since protocol 2 and answered with `1004`: `depin.send_msg`,
 `depin.get_msg`, `depin.pool_pkey`, `depin.pool_content`,
@@ -332,8 +338,11 @@ legacy P2PKH (`N…`/`t…`), generic AuthScript witness v1 (`nc1p…`/`tnc1p…
 post-quantum witness v2 (`pq1z…`/`tpq1z…`) and strict ECDSA witness v3
 (`nq1r…`/`tnq1r…`). The node accepts only those HRP/version pairs, so a
 `tnq1p…` address (HRP `tnq` with witness v1) is `invalid address` (`1003`). Nodes that predate these address types report them as invalid.
-DePIN messaging works with legacy P2PKH addresses only; `getpubkey` also
-answers for AuthScript v1 and rejects v2/v3.
+DePIN messaging works with legacy P2PKH and strict ECDSA (`nq1r…`) addresses
+in a classic pool, and also with strict PQ (`pq1z…`) addresses in a PQ pool.
+`getpubkey` answers for legacy, AuthScript v1, strict PQ and strict ECDSA
+addresses that revealed their key, and lists their DePIN reception keys in
+`kem_keys`.
 
 #### `address.get_state` and pagination
 
@@ -600,6 +609,7 @@ Use `@neuraiproject/neurai-depin-msg` 5.x with a node implementing RPC 6. The se
 | `depin.sections` | `depinlistsections` |
 | `depin.submit_msg` | `depinsubmitmsg` |
 | `depin.clear_msg` | `depinclearmsg` |
+| `depin.kem_keys` | `depingetkemkeys` (RPC 7 only) |
 
 ```json
 {"id":1,"method":"depin.msg_info","params":[{"protocol":6,"request_id":"<64 lowercase random hex characters>","timestamp_ms":1792660000000}]}
@@ -611,11 +621,22 @@ All request-bound methods remain uncached, including public directory/bootstrap/
 
 WSS and HTTP preserve numeric tokens and reject duplicate keys/numeric impersonation. Cursor values beyond 2^53 reach the node as exact JSON numbers. Node transport errors retain their data: HTTP uses `error.code` and `error.data`; WSS uses error `1005` with `node_code` and `data`. Signed operation errors remain inside the opaque node reply. The client must verify/decrypt those itself.
 
-The node and SDK support legacy and strict ECDSA identities with ECIES envelope format 3. The SDK authenticates the operation context when opening an envelope. A signed directory remains the pool's statement, not independent asset-ownership proof. The current ESP32 firmware cannot open RPC 6 messages. Local helpers such as `depinsignrpc`, `depinopenmsg`, `depindecrypt`, `depinsendmsg`, `depingetmsg` and `depinpoolpkey` are not public methods.
+In the classic mode, the node and SDK support legacy and strict ECDSA identities with ECIES envelope format 3. The SDK authenticates the operation context when opening an envelope. A signed directory remains the pool's statement, not independent asset-ownership proof. The current ESP32 firmware cannot open RPC 6 messages. Local helpers such as `depinsignrpc`, `depinopenmsg`, `depindecrypt`, `depinsendmsg`, `depingetmsg` and `depinpoolpkey` are not public methods.
 
 Abuse control still shares one per-IP DePIN budget across HTTP/WSS. The node applies its own signature/current-permission checks and per-address quotas. Ordinary chain queries keep their existing positional contracts. Pool readiness is decided by the node itself rather than the service's address-index sync gate.
 
-DePIN messaging requires an RPC 6 node and pool. The service installs `@neuraiproject/neurai-rpc@0.10.0` from the npm lockfile.
+DePIN messaging requires an RPC 6 node and pool. The service installs `@neuraiproject/neurai-rpc@0.11.0` from the npm lockfile (protocols 6 and 7).
+
+### DePIN RPC 7 (PQ mode)
+
+A pool started with `-depinmode=pq` serves RPC protocol 7 instead of 6 (Neurai `doc/depin-pq-mode.md`): ML-KEM-768 reception keys that holders publish on chain, envelope format 4, strict PQ addresses as members and as the pool identity, and ML-DSA-44 pool signatures. The service relays it with the same aliases and the same quota, and classic and PQ pools can sit behind the same service: the router discovers each node with protocol 6 and, when it answers that it serves 7, with protocol 7, then routes protocol 7 requests by `pool_address` (and `transport_key_id` when sealed).
+
+- Bootstrap: `depin.msg_info` with `{"protocol":7,...}`. A PQ pool answers a protocol 6 bootstrap with the unsigned error `unsupported_protocol` and `expected_protocol: 7`, which reaches the client as `node_code` -8 and `data` (WSS) or `error.data` (HTTP).
+- Authenticated requests travel sealed to the pool transport key: the service and any proxy see only `pool_address`, `instance_id`, `transport_key_id` and sizes, not the holder address or the section. Their answers are encrypted with a key of the request's own encapsulation.
+- `depin.kem_keys` returns the registered reception keys of up to 50 addresses, signed by the pool. `depinkeminfo` and `depinpublishkemkey` use the node's wallet and are not exposed: holders publish their key from their own wallet.
+- A submission of a maximal message is about 340 kB of JSON. WSS frames up to 512 KiB and HTTP bodies up to 2 MB are accepted.
+
+Clients need protocol 7 support in `neurai-depin-msg`; the 5.x line speaks protocol 6 only.
 
 ### Local stats endpoint (optional)
 
@@ -705,9 +726,11 @@ Defaults (all overridable in `.env`):
   Mainnet ships with a `CHANGE-ME-mainnet-wss-token` placeholder —
   set `SERVICE_WSS_AUTH_TOKEN` in `.env` before any internet-facing run.
 - Testnet builds the node's `DePIN-Test` branch at `NODE_SOURCE_COMMIT`
-  (default `ad83bd86f90b4735db425185e048f7dcbcbea35e`) for DePIN RPC 6.
+  (default `e155e4b8bc9ec54305ca567877d5f2489351844c`) for DePIN RPC 6 and 7.
   `NEURAI_DEPIN_ENABLED=1` and `NEURAI_DEPIN_TOKEN` configure
-  that node; they do not upgrade its protocol. The service relays `depin*`
+  that node; they do not upgrade its protocol. `NEURAI_DEPIN_MODE` chooses
+  the pool: `classic` (default, RPC 6) or `pq` (RPC 7), which runs from its
+  own PQ wallet file (`depin-pq.dat`) and slot (`NEURAI_DEPIN_IDENTITY_SLOT`). The service relays `depin*`
   through RPC with `SERVICE_DEPIN_RATE_LIMIT=60` / `SERVICE_DEPIN_BAN_MINUTES=10`.
   Mainnet runs the official `v1.0.6` image, which has no RPC 6.
 - ZMQ subscriber connects to `tcp://neuraid:28332` automatically inside
@@ -1194,3 +1217,29 @@ Wallet clients use `@neuraiproject/neurai-depin-msg` 5.x for signed requests and
 The service installs the published `@neuraiproject/neurai-rpc@0.10.0` with `npm ci`.
 For existing testnet deployments, update `NODE_SOURCE_COMMIT` in `docker/testnet/.env` to the revision
 in `.env.example` before rebuilding the node and the service. The testnet genesis is unchanged.
+
+## 3.1.0
+
+The service relays DePIN RPC 7, served by a pool in the PQ mode of the node
+(`-depinmode=pq`, Neurai `doc/depin-pq-mode.md`), besides RPC 6.
+
+- `@neuraiproject/neurai-rpc` **0.11.0**: protocols 6 and 7, with a router
+  that discovers which protocol each node serves and routes protocol 7
+  requests by `pool_address` and `transport_key_id`. Classic and PQ pools can
+  sit behind the same service.
+- New WSS alias `depin.kem_keys` and HTTP method `depingetkemkeys` (public,
+  RPC 7 only): registered ML-KEM-768 reception keys of up to 50 addresses.
+  `depinkeminfo` and `depinpublishkemkey` need the node's wallet and stay out.
+- WSS frames up to 512 KiB, from 64 KiB: a sealed RPC 7 submission of an
+  ordinary message already exceeded 64 KiB, and the largest one is about
+  340 kB. The largest classic submissions also fit now.
+- Docker: the testnet node is built at `e155e4b8bc9ec54305ca567877d5f2489351844c`,
+  with RPC 7 and liboqs with ML-KEM-768. `NEURAI_DEPIN_MODE=pq` starts a PQ
+  pool from its own PQ wallet file; `classic` stays the default.
+
+**Deploying.** Update `NODE_SOURCE_COMMIT` in an existing `docker/testnet/.env`
+to the template value, add `NEURAI_DEPIN_MODE` and `NEURAI_DEPIN_IDENTITY_SLOT`
+if the pool should run in the PQ mode, and rebuild the node and the service.
+Switching to `pq` creates a new pool identity: back up the recovery words of
+`depin-pq.dat` (`neurai-cli getmywords`) and switch only when the wallets that
+use the pool speak protocol 7. The testnet genesis is unchanged.

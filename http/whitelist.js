@@ -196,14 +196,16 @@ const whitelist = [
   //"selfrevokedepin",
   //"unfreezedepin",
 
-  //== Depin messaging (RPC 6, served on the node's RPC port) ==
+  //== Depin messaging (RPC 6 and RPC 7, served on the node's RPC port) ==
   // The client signs challenge requests and challenges, decrypts bound
-  // replies, verifies poolsig against its pinned pool key and wraps
-  // depinsubmitmsg in an ECIES envelope for that key. Nothing here needs the
-  // node's wallet, and nothing derived from the pool is cached.
+  // replies and verifies poolsig against its pinned pool. RPC 6 wraps
+  // depinsubmitmsg in an ECIES envelope for the pool key; RPC 7 seals every
+  // authenticated request to the pool's ML-KEM-768 transport key. Nothing here
+  // needs the node's wallet, and nothing derived from the pool is cached.
   'depinchallenge',
   'depinclearmsg', // owner-level, challenge-authenticated
-  'depingetmsginfo', // publishes the pool key (clients pin it on first use)
+  'depingetmsginfo', // publishes the pool identity (clients pin it on first use)
+  'depingetkemkeys', // RPC 7 only: registered ML-KEM-768 reception keys, public
   'depinlistsections', // one request object, with public and private modes
   'depinmcpstatus',
   'depinpoolstats',
@@ -220,6 +222,8 @@ const whitelist = [
   //"depinopenmsg",      // opens a message using the recipient key in the node wallet
   //"depindecrypt",       // opens an encrypted reply with the node's wallet keys
   //"depinpoolpkey",      // operator bootstrap; depingetmsginfo publishes the key
+  //"depinkeminfo",       // derives a reception key from the node's wallet seed
+  //"depinpublishkemkey", // spends from the node's wallet to publish a reception key
 
   //== Diagnostics not exposed ==
   //"getibdstatus",       // header-sync timings; absent from the v1.0.6 mainnet node

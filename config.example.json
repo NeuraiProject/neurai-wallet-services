@@ -69,7 +69,7 @@
   },
   "nodes": [
     {
-      "name": "Local Neurai testnet node (DePIN RPC 6 on the RPC port)",
+      "name": "Local Neurai testnet node (DePIN RPC 6 or 7 on the RPC port)",
       "username": "your_rpc_username",
       "password": "your_rpc_password",
       "neurai_url": "http://localhost:19101"

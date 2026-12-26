@@ -625,7 +625,7 @@ In the classic mode, the node and SDK support legacy and strict ECDSA identities
 
 Abuse control still shares one per-IP DePIN budget across HTTP/WSS. The node applies its own signature/current-permission checks and per-address quotas. Ordinary chain queries keep their existing positional contracts. Pool readiness is decided by the node itself rather than the service's address-index sync gate.
 
-DePIN messaging requires an RPC 6 node and pool. The service installs `@neuraiproject/neurai-rpc@0.11.0` from the npm lockfile (protocols 6 and 7).
+DePIN messaging requires an RPC 6 node and pool. The service installs `@neuraiproject/neurai-rpc@0.12.0` from the npm lockfile (protocols 6 and 7).
 
 ### DePIN RPC 7 (PQ mode)
 
@@ -725,8 +725,10 @@ Defaults (all overridable in `.env`):
 - Testnet auth token: `testnet-wss-token-do-not-use-in-production`.
   Mainnet ships with a `CHANGE-ME-mainnet-wss-token` placeholder —
   set `SERVICE_WSS_AUTH_TOKEN` in `.env` before any internet-facing run.
-- Testnet builds the node's `DePIN-Test` branch at `NODE_SOURCE_COMMIT`
-  (default `e155e4b8bc9ec54305ca567877d5f2489351844c`) for DePIN RPC 6 and 7.
+- Testnet builds the node from the branch in `NODE_BRANCH` (default
+  `release-0.9.0-Positronic-Beta`, with DePIN RPC 6 and 7). Every build takes
+  the branch's latest commit: `docker compose up -d --build` updates the node
+  when there are new ones, and otherwise reuses the image.
   `NEURAI_DEPIN_ENABLED=1` and `NEURAI_DEPIN_TOKEN` configure
   that node; they do not upgrade its protocol. `NEURAI_DEPIN_MODE` chooses
   the pool: `classic` (default, RPC 6) or `pq` (RPC 7), which runs from its
@@ -744,8 +746,8 @@ Defaults (all overridable in `.env`):
   is never used; `GET /getCache` lists it with `healthError: "unexpected
   genesis …"`. Testnet also sets `SERVICE_WSS_REORG_INVALIDATE_DEPTH=120` (see
   [1.2.0](#120-reset-testnet)).
-- The node image records its source: `docker image inspect` shows the
-  `org.opencontainers.image.revision` label, and
+- The node image records its source: `docker image inspect` shows the branch
+  in the `org.opencontainers.image.ref.name` label, and
   `docker compose exec neuraid cat /usr/local/share/neurai/source-commit`
   prints the full SHA it was built from. `neuraid -version` shows the short
   SHA with a `-dirty` suffix because `autogen.sh` regenerates build files that
@@ -1243,3 +1245,35 @@ if the pool should run in the PQ mode, and rebuild the node and the service.
 Switching to `pq` creates a new pool identity: back up the recovery words of
 `depin-pq.dat` (`neurai-cli getmywords`) and switch only when the wallets that
 use the pool speak protocol 7. The testnet genesis is unchanged.
+
+## 3.2.0
+
+The service follows Neurai 0.9.0 Positronic, the node branch
+`release-0.9.0-Positronic-Beta`.
+
+- `@neuraiproject/neurai-rpc` **0.12.0**: the method catalog of Positronic. The
+  client, the DePIN transport and the genesis constants are unchanged.
+- New over HTTP `/rpc` and WSS `rpc.call`: `getseldonstate ( "profile" )`, the
+  public totals of the Seldon v1 private pool at the tip. It is not cached. The
+  node answers `-8` while its network has no Seldon profile.
+- Positronic removes `getprivacypoolinfo`, `getprivacypoolupdates`,
+  `getprivacypoolchunks` and `getprivacypoolchunk`. The service still relays
+  them for the nodes that serve them; a Positronic node answers
+  `Method not found` (`node_code: -32601` over `wss/2`).
+  `@neuraiproject/neurai-privacy` then scans the pool with `getspentinfo`,
+  which takes more calls.
+- The private-account methods of the node's own wallet
+  (`getnewprivateaddress`, `privatesend`, `privatewithdraw`, …) stay out.
+- `ws` 8.23.4 fixes a denial of service through automatic pong replies
+  (GHSA-37g9-w4hg-h9qr), reachable on the public `/push` endpoint.
+- Docker: `NODE_BRANCH` alone chooses the testnet node source.
+  `NODE_SOURCE_COMMIT` is gone, and every build checks the branch on GitHub, so
+  a rebuild no longer reuses an old clone. The image now includes the node's
+  Seldon v1 verifier, which the Dockerfile builds with Rust.
+
+**Deploying.** In an existing `docker/testnet/.env`, delete `NODE_SOURCE_COMMIT`
+(it is ignored) and set `NODE_BRANCH=release-0.9.0-Positronic-Beta`; an older
+file says `DePIN-Test`, which keeps building the previous node. Back up the
+node volume first: it holds the wallet of the DePIN pool. The testnet genesis
+is unchanged, but Positronic uses a newer index format and refuses the data of a
+`DePIN-Test` node until it is started once with `-reindex`.

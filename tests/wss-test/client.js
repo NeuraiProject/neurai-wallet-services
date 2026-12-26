@@ -570,6 +570,18 @@ async function testLightClientIndexes() {
   });
 }
 
+// getseldonstate exists only in a Positronic node built with the Seldon
+// verifier (docker/node/Dockerfile). Until its network schedules Seldon the
+// node answers -8, which still proves that it has the method.
+async function testSeldonState() {
+  await withSession(async (ws) => {
+    const r = await rpc(ws, { id: 907, method: 'rpc.call', params: { method: 'getseldonstate', params: [] } });
+    if (r.result && r.result.protocol === 'Seldon') ok(`getseldonstate answers (active=${r.result.active})`);
+    else if (r.error && r.error.node_code === -8) ok('getseldonstate answers (no Seldon profile on this network yet)');
+    else fail('getseldonstate', JSON.stringify(r));
+  });
+}
+
 async function testDepinUnknownMethod() {
   await withSession(async (ws) => {
     const r = await rpc(ws, {
@@ -861,6 +873,7 @@ async function testBurst() {
   await testDepinPoolCapabilities();
   await testDepinUnknownMethod();
   await testLightClientIndexes();
+  await testSeldonState();
   await testValidAddressSubscribe();
   await testGetStateValid();
   await testSubscribeAssetsValidation();

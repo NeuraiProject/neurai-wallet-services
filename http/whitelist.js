@@ -42,8 +42,14 @@ const whitelist = [
   'getmempoolinfo',
   'getrawmempool',
   'getspentinfo',
+  // Seldon v1 private pool: fixed-size totals at the tip (Neurai 0.9.0
+  // Positronic). The node answers -8 while its network has no Seldon profile.
+  'getseldonstate',
   // Privacy-pool state threads (the node needs -spentindex -txindex). Pages are
   // bounded by the node: 1000 transitions and 1 MiB of raw transactions.
+  // Neurai 0.9.0 Positronic removes these four getprivacypool* methods. They
+  // stay for the nodes that still serve them; a Positronic one answers
+  // "Method not found".
   'getprivacypoolinfo',
   'getprivacypoolupdates',
   // The sealed chunks of a pool's history (the node needs -privacypoolindex):
@@ -249,6 +255,9 @@ const whitelist = [
     "getmasterkeyinfo",
     "getmywords",
     "getnewaddress",
+    "getnewprivateaddress", // Seldon v1: this and the other private* methods use the node's private accounts
+    "getprivatebalance",
+    "getprivatepayment",
     "getrawchangeaddress",
     "getreceivedbyaccount",
     "getreceivedbyaddress",
@@ -269,6 +278,7 @@ const whitelist = [
     "listaddressgroupings",
     "listlockunspent",
     "listpqaddresses",
+    "listprivatetransactions",
     "listreceivedbyaccount",
     "listreceivedbyaddress",
     "listsilentpayments",
@@ -278,10 +288,16 @@ const whitelist = [
     "listwallets",
     "lockunspent",
     "move",
+    "privatedeposit",
+    "privatesend",
+    "privatewithdraw",
     "removeprunedfunds",
     "repairsilentpaymentidentity",
     "rescanblockchain",
+    "rescanprivatewallet",
     "rescansilentpayments",
+    "restoreprivateaccounts",
+    "retryprivatepayment",
     "sendfrom",
     "sendfromaddress",
     "sendmany",

@@ -10,6 +10,11 @@ const METHODS = Object.freeze([
   // Pool recovery reads the confirmed state chain and independently checks
   // the spent index. No proof generation or private wallet data is relayed.
   'getbestblockhash', 'getblock', 'getspentinfo', 'getrawmempool', 'decoderawtransaction',
+  // Seldon v1 private pool: public totals at the tip (Neurai 0.9.0 Positronic).
+  'getseldonstate',
+  // Neurai 0.9.0 Positronic removes the four getprivacypool* reads below. They
+  // stay for the nodes that still serve them; with a Positronic one the wallet
+  // gets node_code -32601 and falls back to getspentinfo.
   // The confirmed state thread in pages (node -spentindex -txindex): one call
   // replaces several reads per pool operation. The wallet still checks every
   // transaction against its pinned instance.

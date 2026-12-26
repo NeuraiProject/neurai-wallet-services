@@ -84,6 +84,20 @@ test.each(['getprivacypoolinfo', 'getprivacypoolupdates', 'getprivacypoolchunks'
   expect(isWhitelisted(method)).toBe(true);
 });
 
+// Neurai 0.9.0 Positronic: the pool totals are public and follow the tip; the
+// private-account methods use the node's own wallet and stay out.
+test('getseldonstate is whitelisted and never cached', () => {
+  expect(isWhitelisted('getseldonstate')).toBe(true);
+  expect(cacheServiceMod.create().shouldCache('getseldonstate')).toBe(false);
+});
+
+test.each([
+  'getnewprivateaddress', 'getprivatebalance', 'getprivatepayment', 'listprivatetransactions', 'privatedeposit',
+  'privatesend', 'privatewithdraw', 'rescanprivatewallet', 'restoreprivateaccounts', 'retryprivatepayment',
+])('%s is NOT whitelisted (private accounts of the node wallet)', (method) => {
+  expect(isWhitelisted(method)).toBe(false);
+});
+
 // neurai-rpc 0.9.0 / node c665ba3: light-client indexes are public, while the
 // NIP-048 reward tooling and the silent-payment wallet calls stay out.
 test.each(['getsilentpaymentindexinfo', 'getsilentpaymenttweaks', 'getsilentpaymenttweaksrange', 'getchannelmessages'])(

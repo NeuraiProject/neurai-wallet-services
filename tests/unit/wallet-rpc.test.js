@@ -43,11 +43,12 @@ test.each(['getbestblockhash', 'getblock', 'getspentinfo', 'getrawmempool', 'dec
 );
 
 test.each([
+  ['getseldonstate', []],
   ['getsilentpaymentindexinfo', []],
   ['getsilentpaymenttweaks', ['a'.repeat(64), 'hex']],
   ['getsilentpaymenttweaksrange', [1000, 500, 'b'.repeat(64)]],
   ['getchannelmessages', ['ASSET~NEWS', { from_height: 1000, include_expired: true }]],
-])('advertises and forwards light-client index read %s unchanged', async (method, params) => {
+])('advertises and forwards chain read %s unchanged', async (method, params) => {
   const result = { format: 1, next_height: 1500, status: 'more', blocks: [{ entries: [{ outputs: [{ value_sat: '10000000000000001' }] }] }] };
   callRPC.mockResolvedValue(result);
   expect(capability.methods).toContain(method);
@@ -61,6 +62,21 @@ test.each(['sendsilentpayments', 'exportsilentpaymentviewkey', 'createdistributi
     expect(callRPC).not.toHaveBeenCalled();
   },
 );
+
+test.each(['getnewprivateaddress', 'privatesend', 'privatewithdraw', 'listprivatetransactions'])(
+  'does not expose private-account command %s', async method => {
+    await expect(handle(session, { method, params: [] })).rejects.toThrow('Unsupported');
+    expect(callRPC).not.toHaveBeenCalled();
+  },
+);
+
+// A Positronic node no longer serves the getprivacypool* reads: the wallet
+// needs the node code to tell it from an upstream failure and fall back.
+test('a method the node does not have keeps its node code', async () => {
+  callRPC.mockRejectedValue({ status: 404, statusText: 'Not Found', error: { code: -32601, message: 'Method not found' } });
+  await expect(handle(session, { method: 'getprivacypoolupdates', params: [] }))
+    .rejects.toMatchObject({ code: 1005, message: 'Method not found', extra: { node_code: -32601 } });
+});
 
 test('missing transaction keeps the node code distinct from the WSS service code', async () => {
   callRPC.mockRejectedValue({ error: { code: -5, message: 'No such transaction' } });

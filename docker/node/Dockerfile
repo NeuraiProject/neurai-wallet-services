@@ -2,7 +2,9 @@
 FROM debian:12 AS builder
 
 ARG DEBIAN_FRONTEND=noninteractive
-ARG BRANCH=DePIN-Test
+# Branch (or tag) of github.com/NeuraiProject/Neurai to build. Its latest
+# commit is used; the testnet compose sets it from NODE_BRANCH.
+ARG BRANCH=release-0.9.0-Positronic-Beta
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     autoconf \
@@ -44,18 +46,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /root
 
-# Exact commit of BRANCH to build (empty = branch head). Docker caches the
-# clone layer by its command text, so with only a branch name a rebuild keeps
-# serving whatever the branch pointed to the first time — for the reset testnet
-# that is a node with the previous genesis. The testnet compose pins the
-# audited commit through NODE_SOURCE_COMMIT; changing it invalidates the cache
-# from here on (declared late so the apt layer above stays cached).
-ARG SOURCE_COMMIT=
+# ADD asks GitHub for the tip of BRANCH on every build, so new commits rebuild
+# the node from here on. Docker caches a "git clone" by its command text: it
+# would keep serving whatever the branch pointed to the first time.
+ADD --keep-git-dir=true https://github.com/NeuraiProject/Neurai.git#${BRANCH} /root/Neurai
 
-RUN git clone --branch ${BRANCH} --single-branch \
-    https://github.com/NeuraiProject/Neurai.git \
- && if [ -n "${SOURCE_COMMIT}" ]; then git -C Neurai checkout --detach "${SOURCE_COMMIT}"; fi \
- && git -C Neurai rev-parse HEAD > /root/neurai-source-commit \
+RUN git -C Neurai rev-parse HEAD > /root/neurai-source-commit \
  && echo "Building Neurai ${BRANCH} at $(cat /root/neurai-source-commit)"
 
 WORKDIR /root/Neurai/depends
@@ -77,10 +73,27 @@ RUN contrib/install_db4.sh ../
 
 ENV BDB_PREFIX=/root/db4
 
+# Positronic sources carry the Seldon v1 verifier, a Rust library linked into
+# neuraid: it adds getseldonstate, and a network that schedules Seldon needs it.
+# The node's own script pins the toolchain version, which must be the one copied
+# here. Older sources have no such script and are built without the verifier.
+COPY --from=rust:1.97.0-slim /usr/local/cargo /usr/local/cargo
+COPY --from=rust:1.97.0-slim /usr/local/rustup /usr/local/rustup
+ENV CARGO_HOME=/usr/local/cargo \
+    RUSTUP_HOME=/usr/local/rustup \
+    PATH=/usr/local/cargo/bin:$PATH
+
+RUN if [ -f doc/docker/create-bin/build-seldon.sh ]; then \
+      JOBS=$(nproc) bash doc/docker/create-bin/build-seldon.sh linux > /root/seldon-archive; \
+    else \
+      echo no > /root/seldon-archive; \
+    fi
+
 RUN ./autogen.sh
 
 RUN CONFIG_SITE=$PWD/depends/x86_64-pc-linux-gnu/share/config.site \
     ./configure \
+      --with-seldon="$(cat /root/seldon-archive)" \
       --prefix=$PWD/depends/x86_64-pc-linux-gnu \
       --disable-shared \
       --disable-maintainer-mode \
@@ -100,14 +113,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
-ARG BRANCH=DePIN-Test
-ARG SOURCE_COMMIT=
-# Lets an operator check which source a running node was built from without
-# trusting the tag: `docker image inspect` (labels) or, inside the container,
-# `cat /usr/local/share/neurai/source-commit` (resolved full SHA).
+ARG BRANCH=release-0.9.0-Positronic-Beta
+# Lets an operator check which source a running node was built from: `docker
+# image inspect` shows the branch (labels) and, inside the container,
+# `cat /usr/local/share/neurai/source-commit` prints the commit it was at.
 LABEL org.opencontainers.image.source="https://github.com/NeuraiProject/Neurai" \
-      org.opencontainers.image.ref.name="${BRANCH}" \
-      org.opencontainers.image.revision="${SOURCE_COMMIT}"
+      org.opencontainers.image.ref.name="${BRANCH}"
 
 COPY --from=builder /root/Neurai/src/neuraid     /usr/local/bin/neuraid
 COPY --from=builder /root/Neurai/src/neurai-cli  /usr/local/bin/neurai-cli

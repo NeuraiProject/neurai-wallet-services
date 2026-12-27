@@ -758,7 +758,11 @@ Defaults (all overridable in `.env`):
   `release-0.9.0-Positronic-Beta`, with DePIN RPC 6 and 7). Every build takes
   the branch's latest commit. Use a recent BuildKit with Dockerfile frontend
   1.18 or later. Running `docker compose up -d --build` updates the node
-  when there are new ones, and otherwise reuses the image.
+  when the branch advances. The build passes the Seldon verifier from
+  `depends` to `configure` and checks `SELDON_ARCHIVE` before compiling C++.
+  From `docker/testnet`, run
+  `docker compose exec neuraid neurai-cli -datadir=/data getblockchaininfo`
+  and check that `seldon.activation_height` is 10.
   `NEURAI_DEPIN_ENABLED=1` and `NEURAI_DEPIN_TOKEN` configure
   that node; they do not upgrade its protocol. `NEURAI_DEPIN_MODE` chooses
   the pool: `classic` (default, RPC 6) or `pq` (RPC 7), which runs from its

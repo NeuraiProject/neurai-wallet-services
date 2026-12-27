@@ -53,21 +53,15 @@ WORKDIR /root
 # would keep serving whatever the branch pointed to the first time.
 ADD --keep-git-dir=true https://github.com/NeuraiProject/Neurai.git?branch=${BRANCH} /root/Neurai
 
-RUN git -C Neurai rev-parse HEAD > /root/neurai-source-commit \
- && echo "Building Neurai ${BRANCH} at $(cat /root/neurai-source-commit)"
-
 WORKDIR /root/Neurai/depends
 
-# NO_QT=1 — skip building Qt and its transitive deps in depends/. Saves
-# ~30-50 min off the build. ZMQ is still built by depends/ as usual and
-# linked statically into neuraid.
-# FALLBACK_DOWNLOAD_PATH — depends tries each package's own URL first and uses
-# this mirror only when that fails; every file is still checked against the
-# sha256 pinned in depends/packages. Needed in practice for ccache-3.3.4, whose
-# only source (samba.org) has been unreachable and aborted the build.
+# Mirror tried only when a package's upstream URL fails (samba.org, the ccache
+# source, goes unreachable); depends checks every file against its sha256
+# from either location.
+ARG DEPENDS_FALLBACK=https://bitcoincore.org/depends-sources
+
 RUN make HOST=x86_64-pc-linux-gnu NO_QT=1 \
-      FALLBACK_DOWNLOAD_PATH=https://bitcoincore.org/depends-sources \
-      -j$(nproc)
+      FALLBACK_DOWNLOAD_PATH=${DEPENDS_FALLBACK} -j$(nproc)
 
 WORKDIR /root/Neurai
 
@@ -75,15 +69,20 @@ RUN contrib/install_db4.sh ../
 
 ENV BDB_PREFIX=/root/db4
 
-# The current node selects the Seldon archive via depends' config.site.
-RUN if [ -f depends/packages/seldon.mk ]; then \
-      test -s depends/x86_64-pc-linux-gnu/lib/libneurai_seldon.a; \
-    fi
 RUN ./autogen.sh
 
-RUN CONFIG_SITE=$PWD/depends/x86_64-pc-linux-gnu/share/config.site \
-    ./configure \
-      --prefix=$PWD/depends/x86_64-pc-linux-gnu \
+# Testnet schedules Seldon at height 10. Pass the verifier built by depends
+# explicitly and check the generated Makefile before compiling the node.
+RUN set -eu; \
+    prefix="$PWD/depends/x86_64-pc-linux-gnu"; \
+    archive="$prefix/lib/libneurai_seldon.a"; \
+    set --; \
+    if [ -f depends/packages/seldon.mk ]; then \
+      test -s "$archive" || { echo "Missing Seldon verifier: $archive" >&2; exit 1; }; \
+      set -- "--with-seldon=$archive"; \
+    fi; \
+    CONFIG_SITE="$prefix/share/config.site" ./configure "$@" \
+      --prefix="$prefix" \
       --disable-shared \
       --disable-maintainer-mode \
       --disable-tests \
@@ -91,9 +90,16 @@ RUN CONFIG_SITE=$PWD/depends/x86_64-pc-linux-gnu/share/config.site \
       --without-gui \
       --with-pic \
       LDFLAGS="-L${BDB_PREFIX}/lib/" \
-      CPPFLAGS="-I${BDB_PREFIX}/include/"
+      CPPFLAGS="-I${BDB_PREFIX}/include/"; \
+    if [ -f depends/packages/seldon.mk ]; then \
+      grep -Fx "SELDON_ARCHIVE = $archive" src/Makefile || \
+        { echo "configure did not enable the Seldon verifier" >&2; exit 1; }; \
+    fi
 
 RUN make -j$(nproc)
+
+RUN git rev-parse HEAD > /root/neurai-source-commit \
+ && echo "Building Neurai ${BRANCH} at $(cat /root/neurai-source-commit)"
 
 # ── Stage 2: Runtime ───────────────────────────────────────────────────────
 FROM debian:12

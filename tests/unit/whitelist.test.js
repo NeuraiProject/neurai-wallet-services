@@ -80,21 +80,20 @@ test('getnetworkinfo is public (reduced by rpcResults.js); slow or operator meth
   }
 });
 
-test.each(['getprivacypoolinfo', 'getprivacypoolupdates', 'getprivacypoolchunks', 'getprivacypoolchunk'])('%s is whitelisted (privacy-pool history)', method => {
-  expect(isWhitelisted(method)).toBe(true);
-});
-
-// Neurai 0.9.0 Positronic: the pool totals are public and follow the tip; the
-// private-account methods use the node's own wallet and stay out.
-test('getseldonstate is whitelisted and never cached', () => {
-  expect(isWhitelisted('getseldonstate')).toBe(true);
-  expect(cacheServiceMod.create().shouldCache('getseldonstate')).toBe(false);
-});
-
+test.each(['getseldonstate', 'getblockchaininfo', 'getbestblockhash', 'getblockhash', 'getrawtransaction'])(
+  '%s stays live for local wallet synchronization', method => {
+    expect(isWhitelisted(method)).toBe(true);
+    expect(cacheServiceMod.create().shouldCache(method)).toBe(false);
+  },
+);
 test.each([
   'getnewprivateaddress', 'getprivatebalance', 'getprivatepayment', 'listprivatetransactions', 'privatedeposit',
   'privatesend', 'privatewithdraw', 'rescanprivatewallet', 'restoreprivateaccounts', 'retryprivatepayment',
-])('%s is NOT whitelisted (private accounts of the node wallet)', (method) => {
+  'prepareprivatedeposit', 'exportprivateviewkey', 'exportprivateauditkey', 'importprivateviewkey',
+  'forgetprivateviewkey', 'scanprivateaudit', 'exportprivateauditreport', 'getprivatepaymentproof',
+  'verifyprivatepaymentproof',
+  'getprivacypoolinfo', 'getprivacypoolupdates', 'getprivacypoolchunks', 'getprivacypoolchunk',
+])('%s stays out of the public interface', method => {
   expect(isWhitelisted(method)).toBe(false);
 });
 

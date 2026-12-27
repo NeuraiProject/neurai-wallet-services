@@ -154,3 +154,14 @@ test('history and UTXO pagination preserve exact values across all pages', async
   expect(second.utxos[0].satoshis).toBe(10000000000000003n);
   expect(second.page.has_more).toBe(false); expect(second.utxo_page.has_more).toBe(false);
 });
+
+test.each(["address.subscribe", "address.subscribe.bulk", "address.get_state"])(
+  "%s rejects private identifiers without forwarding or echoing them",
+  async method => {
+    const key = "xsview1" + "a".repeat(346);
+    const err = await rejection(handlers[method](session(), { address: key, addresses: ["a", key] }, ctx));
+    expect(err.code).toBe(ERROR_CODES.INVALID_PARAMS);
+    expect(err.message).not.toContain(key);
+    expect(callRPC).not.toHaveBeenCalled();
+  },
+);

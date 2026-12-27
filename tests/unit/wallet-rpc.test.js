@@ -31,7 +31,7 @@ test('preserves node rejection without exposing upstream credentials', async () 
   await expect(handle(session, { method: 'getaddressutxos', params: [] })).rejects.toMatchObject({ message: 'Invalid address' });
 });
 
-test.each(['getbestblockhash', 'getblock', 'getspentinfo', 'getrawmempool', 'decoderawtransaction', 'getprivacypoolinfo', 'getprivacypoolupdates', 'getprivacypoolchunks', 'getprivacypoolchunk'])(
+test.each(['getbestblockhash', 'getblock', 'getspentinfo', 'getrawmempool', 'decoderawtransaction', 'getblockhash', 'getblockchaininfo', 'getrawtransaction'])(
   'advertises and forwards pool query %s without changing its parameters', async method => {
     const params = [{ txid: 'a'.repeat(64), index: 0 }, 2];
     const result = { script: '5120', witness: ['10', 'ab'], zk_portable_tree: { active_for_next_block: true } };
@@ -44,6 +44,7 @@ test.each(['getbestblockhash', 'getblock', 'getspentinfo', 'getrawmempool', 'dec
 
 test.each([
   ['getseldonstate', []],
+  ['getseldonstate', ['ab'.repeat(32)]],
   ['getsilentpaymentindexinfo', []],
   ['getsilentpaymenttweaks', ['a'.repeat(64), 'hex']],
   ['getsilentpaymenttweaksrange', [1000, 500, 'b'.repeat(64)]],
@@ -63,18 +64,28 @@ test.each(['sendsilentpayments', 'exportsilentpaymentviewkey', 'createdistributi
   },
 );
 
-test.each(['getnewprivateaddress', 'privatesend', 'privatewithdraw', 'listprivatetransactions'])(
-  'does not expose private-account command %s', async method => {
-    await expect(handle(session, { method, params: [] })).rejects.toThrow('Unsupported');
-    expect(callRPC).not.toHaveBeenCalled();
-  },
-);
+test.each([
+  'getnewprivateaddress', 'getprivatebalance', 'getprivatepayment', 'listprivatetransactions', 'privatedeposit',
+  'privatesend', 'privatewithdraw', 'rescanprivatewallet', 'restoreprivateaccounts', 'retryprivatepayment',
+  'prepareprivatedeposit', 'exportprivateviewkey', 'exportprivateauditkey', 'importprivateviewkey',
+  'forgetprivateviewkey', 'scanprivateaudit', 'exportprivateauditreport', 'getprivatepaymentproof',
+  'verifyprivatepaymentproof',
+  'getprivacypoolinfo', 'getprivacypoolupdates', 'getprivacypoolchunks', 'getprivacypoolchunk',
+])('excludes %s from capabilities and rejects it before any RPC', async method => {
+  expect(capability.methods).not.toContain(method);
+  await expect(handle(session, { method, params: [] })).rejects.toThrow('Unsupported');
+  expect(callRPC).not.toHaveBeenCalled();
+});
 
-// A Positronic node no longer serves the getprivacypool* reads: the wallet
-// needs the node code to tell it from an upstream failure and fall back.
+test('rejects keys even inside public method arguments', async () => {
+  const params = [{addresses: ['xsaudit1' + 'a'.repeat(410)]}];
+  await expect(handle(session, {method: 'getaddressutxos', params})).rejects.toThrow('Public chain data only');
+  expect(callRPC).not.toHaveBeenCalled();
+});
+
 test('a method the node does not have keeps its node code', async () => {
   callRPC.mockRejectedValue({ status: 404, statusText: 'Not Found', error: { code: -32601, message: 'Method not found' } });
-  await expect(handle(session, { method: 'getprivacypoolupdates', params: [] }))
+  await expect(handle(session, { method: 'getseldonstate', params: [] }))
     .rejects.toMatchObject({ code: 1005, message: 'Method not found', extra: { node_code: -32601 } });
 });
 

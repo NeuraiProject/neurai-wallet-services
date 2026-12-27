@@ -86,6 +86,35 @@ POST-only route answers `GET` with `405` and `Allow: POST`.
   with one per-IP quota shared by both transports.
 - Docker setup for the testnet service stack, with tests kept under `tests/`.
 
+### Seldon v1 over HTTP and WSS
+
+Use the public service for chain data. The local wallet in
+`@neuraiproject/neurai-privacy` 0.6.0 derives keys and scans confirmed
+blocks on the client. A scan needs an unpruned node with `txindex=1`.
+Check the genesis independently before scanning. On testnet Seldon
+starts at block 10 and has its own `getblockchaininfo.seldon` schedule.
+
+HTTP `/rpc` and WSS `wss/2` method `rpc.call` provide the following reads.
+
+| Call | Purpose |
+| --- | --- |
+| `getblockchaininfo` | Read `seldon.active_for_next_block` independently of Positronic. |
+| `getseldonstate(profile)` | Pin the verifier and read public totals, height and tip hash. |
+| `getblockhash(height)`, `getbestblockhash()` | Resolve the active branch and recheck the final tip. |
+| `getblock(hash, 2)`, `getrawtransaction(txid, false)` | Read public carriers and the funding transaction. |
+
+The HTTP cache skips the schedule, pool totals, height-to-hash mapping and
+tip hash. Restart a scan if the branch changes. WSS clients must negotiate
+`wss/2` and check `hello.wallet_rpc.methods`. Send a signed transaction
+explicitly via HTTP `sendrawtransaction` or WSS `tx.broadcast`.
+
+Subscribe only to transparent addresses. A withdrawal can pay one of these
+addresses. Private notes and their balances are local to the wallet.
+Keep SLA1 addresses, viewing and audit keys, proof disclosures and reports
+off public endpoints. Use a dedicated authenticated node for account audits.
+The service excludes wallet, audit and payment proof commands from both
+transports, even when a client has a higher request budget.
+
 ### Trusted HTTP clients
 
 Backends that call `/rpc` from one address — an explorer, a faucet, a swap,
@@ -696,7 +725,7 @@ docker compose -f docker/testnet/docker-compose.yml -f tests/docker-compose.yml 
 
 `.env` holds what changes per deployment or is secret: RPC credentials and
 port (one value feeds both the node and the service's upstream URL), the node
-branch and source commit (testnet) or image tag (mainnet), the WSS auth token,
+branch (testnet) or image tag (mainnet), the WSS auth token,
 the published port and bind interface, the public HTTP endpoint,
 `SERVICE_TRUSTED_PROXIES`, the `depin*` quota, the service mode
 (`SERVICE_WSS_ENABLED`), the HTTP opt-in methods and trusted clients and, on
@@ -727,7 +756,8 @@ Defaults (all overridable in `.env`):
   set `SERVICE_WSS_AUTH_TOKEN` in `.env` before any internet-facing run.
 - Testnet builds the node from the branch in `NODE_BRANCH` (default
   `release-0.9.0-Positronic-Beta`, with DePIN RPC 6 and 7). Every build takes
-  the branch's latest commit: `docker compose up -d --build` updates the node
+  the branch's latest commit. Use a recent BuildKit with Dockerfile frontend
+  1.18 or later. Running `docker compose up -d --build` updates the node
   when there are new ones, and otherwise reuses the image.
   `NEURAI_DEPIN_ENABLED=1` and `NEURAI_DEPIN_TOKEN` configure
   that node; they do not upgrade its protocol. `NEURAI_DEPIN_MODE` chooses
@@ -749,7 +779,7 @@ Defaults (all overridable in `.env`):
 - The node image records its source: `docker image inspect` shows the branch
   in the `org.opencontainers.image.ref.name` label, and
   `docker compose exec neuraid cat /usr/local/share/neurai/source-commit`
-  prints the full SHA it was built from. `neuraid -version` shows the short
+  prints the resolved revision for diagnostics. Only the branch selects the source. `neuraid -version` shows the short
   SHA with a `-dirty` suffix because `autogen.sh` regenerates build files that
   the node repository tracks; that suffix does not mean modified sources.
 
@@ -1006,10 +1036,8 @@ What changed in the service:
   hashes (it was fixed at 120, and `block_index_size` had no effect). Set
   `reorg_invalidate_depth: 120` on the reset testnet, as `config.example.json`
   and the testnet compose do; keep 60 on mainnet.
-- Docker: the testnet node is built at `NODE_SOURCE_COMMIT`, and both
-  compose files pin network and genesis (see
-  [Running locally](#running-locally-docker)). Without the commit pin, a
-  rebuild could reuse a cached clone of `DePIN-Test` from before the reset.
+- Both Compose files check network and genesis. See
+  [Running locally](#running-locally-docker).
   When a source host is down, `depends/` now falls back to
   `bitcoincore.org/depends-sources` and still checks each file's pinned
   sha256. samba.org, the only source of `ccache-3.3.4`, was unreachable and
@@ -1038,53 +1066,9 @@ The node creates a fresh dedicated wallet and, from it, a new DePIN pool key
 that clients pin on first use; back that wallet up from now on (see
 `NEURAI_DEPIN_WALLET`). Before routing traffic, check on the node itself that
 `neurai-cli -datadir=/data getblockhash 0` prints the genesis above and that
-`/usr/local/share/neurai/source-commit` matches `NODE_SOURCE_COMMIT`.
+the image label names the intended branch.
 Through the service `getnetworkinfo` is reduced and does not show the source
 commit.
-
-### Privacy-pool RPC over HTTP and WSS
-
-HTTP `/rpc` and WSS `rpc.call` expose the pool's read, scan and preflight
-queries. WSS now advertises `getbestblockhash`, `getblock`, `getspentinfo`,
-`getrawmempool`, `decoderawtransaction`, `getprivacypoolinfo` and
-`getprivacypoolupdates` in `hello.wallet_rpc.methods`. The last two read a
-pool's confirmed state thread in pages (the node needs `-spentindex` and
-`-txindex`); `neurai-privacy` 0.3.1 uses `getprivacypoolupdates` to scan a pool
-in a few calls instead of several per pool operation, and falls back to
-`getspentinfo` when a service does not advertise it. They are not cached.
-The service relays native schemas, scripts, witnesses and exact amounts;
-it never decrypts private notes or builds proofs. `address.get_state` reports
-transparent address data, not a user's private balance.
-
-`gettxout` and `getspentinfo` bypass HTTP caching because their results can
-change with the mempool before a new block arrives. `chain.tip` and
-`chain.reorg` can trigger a client refresh, but clients must still check the
-pinned instance and their scan checkpoints, especially after reconnection.
-
-For `@neuraiproject/neurai-privacy`, use its `createWalletServiceRpc` client
-adapter with a negotiated `wss/2` handshake and an independently pinned
-genesis. The application supplies a correlated `request(method, params)`
-function that resolves the complete `{id, result}` or `{id, error}` wire
-reply and rejects on timeout/disconnection. The adapter maps the
-one-argument `sendrawtransaction(raw)` to `tx.broadcast({rawtx})`, unwraps
-`{txid}`, and maps the original negative `node_code` to `Error.code`.
-It never retries a publication or switches endpoints. Recreate it after
-each connection and handshake. Additional `sendrawtransaction` arguments
-are rejected rather than silently ignored.
-
-With `wss/2`, both `rpc.call` and `tx.broadcast` report node errors as
-`{code: 1005, node_code: <negative-code-or-null>, message}`. This keeps a
-missing transaction (`node_code: -5`) distinct from a transport or upstream
-failure. The released `wss/1` broadcast error shape is unchanged.
-
-The testnet compose now builds the C6-capable commit shown above, with C6
-active from block 100. If an existing `.env` still sets an older
-`NODE_SOURCE_COMMIT`, update that value before rebuilding; changing the
-template or compose default cannot override it. Check
-`getblockchaininfo.zk_portable_tree.active_for_next_block` and ensure every
-failover node has the required validation rules, history and indexes.
-Same genesis alone does not prove pool capability. This does not activate
-privacy profiles on mainnet or change either network's ports.
 
 ## 2.0.0: HTTP API without neurai-rpc-proxy
 
@@ -1182,9 +1166,7 @@ method catalog changed, and the service follows it:
   `getblockchaininfo`, `transfer_state` in `getassetdata`, `valid` in
   `listdepinaddresses` and `poseidonwork` in the mempool entries.
 
-**Deploying.** Update `NODE_SOURCE_COMMIT` in an existing `docker/testnet/.env`
-to `c665ba3106a9fa76436a3dadca002619eda5d3ea` (the template value; an old
-`.env` overrides the compose default) and rebuild. The first start after the
+**Deploying.** Rebuild the node from `NODE_BRANCH`. The first start after the
 upgrade takes longer while the node builds both indexes. Then check
 `/usr/local/share/neurai/source-commit` on the node, as in
 [1.2.0](#120-reset-testnet), and run the acceptance suite: it now fails when
@@ -1208,7 +1190,7 @@ serialization flag `0x02`; the service relays them unchanged.
 
 **Deploying.** Use a fresh node data volume: the previous one has another
 genesis block and the node refuses to start on it. Update
-`NODE_SOURCE_COMMIT` and `TEST_EXPECTED_GENESIS` in an existing
+`NODE_BRANCH` and `TEST_EXPECTED_GENESIS` in an existing
 `docker/testnet/.env` to the template values, rebuild, and run the
 acceptance suite.
 
@@ -1217,7 +1199,7 @@ acceptance suite.
 The service now requires DePIN RPC 6 for messaging over HTTP and WebSocket.
 Wallet clients use `@neuraiproject/neurai-depin-msg` 5.x for signed requests and ECIES format 3.
 The service installs the published `@neuraiproject/neurai-rpc@0.10.0` with `npm ci`.
-For existing testnet deployments, update `NODE_SOURCE_COMMIT` in `docker/testnet/.env` to the revision
+For existing testnet deployments, update `NODE_BRANCH` in `docker/testnet/.env` to the branch
 in `.env.example` before rebuilding the node and the service. The testnet genesis is unchanged.
 
 ## 3.1.0
@@ -1239,7 +1221,7 @@ The service relays DePIN RPC 7, served by a pool in the PQ mode of the node
   with RPC 7 and liboqs with ML-KEM-768. `NEURAI_DEPIN_MODE=pq` starts a PQ
   pool from its own PQ wallet file; `classic` stays the default.
 
-**Deploying.** Update `NODE_SOURCE_COMMIT` in an existing `docker/testnet/.env`
+**Deploying.** Update `NODE_BRANCH` in an existing `docker/testnet/.env`
 to the template value, add `NEURAI_DEPIN_MODE` and `NEURAI_DEPIN_IDENTITY_SLOT`
 if the pool should run in the PQ mode, and rebuild the node and the service.
 Switching to `pq` creates a new pool identity: back up the recovery words of
@@ -1256,24 +1238,24 @@ The service follows Neurai 0.9.0 Positronic, the node branch
 - New over HTTP `/rpc` and WSS `rpc.call`: `getseldonstate ( "profile" )`, the
   public totals of the Seldon v1 private pool at the tip. It is not cached. The
   node answers `-8` while its network has no Seldon profile.
-- Positronic removes `getprivacypoolinfo`, `getprivacypoolupdates`,
-  `getprivacypoolchunks` and `getprivacypoolchunk`. The service still relays
-  them for the nodes that serve them; a Positronic node answers
-  `Method not found` (`node_code: -32601` over `wss/2`).
-  `@neuraiproject/neurai-privacy` then scans the pool with `getspentinfo`,
-  which takes more calls.
+- Legacy privacy history calls were retired in 3.3.0.
 - The private-account methods of the node's own wallet
   (`getnewprivateaddress`, `privatesend`, `privatewithdraw`, …) stay out.
 - `ws` 8.23.4 fixes a denial of service through automatic pong replies
   (GHSA-37g9-w4hg-h9qr), reachable on the public `/push` endpoint.
-- Docker: `NODE_BRANCH` alone chooses the testnet node source.
-  `NODE_SOURCE_COMMIT` is gone, and every build checks the branch on GitHub, so
-  a rebuild no longer reuses an old clone. The image now includes the node's
-  Seldon v1 verifier, which the Dockerfile builds with Rust.
+- Docker builds the testnet node from the branch set by `NODE_BRANCH`.
 
-**Deploying.** In an existing `docker/testnet/.env`, delete `NODE_SOURCE_COMMIT`
-(it is ignored) and set `NODE_BRANCH=release-0.9.0-Positronic-Beta`; an older
-file says `DePIN-Test`, which keeps building the previous node. Back up the
-node volume first: it holds the wallet of the DePIN pool. The testnet genesis
+**Deploying.** Set `NODE_BRANCH=release-0.9.0-Positronic-Beta` in
+`docker/testnet/.env` if a previous deployment still selects `DePIN-Test`.
+Back up the node volume first. It holds the wallet of the DePIN pool. The testnet genesis
 is unchanged, but Positronic uses a newer index format and refuses the data of a
 `DePIN-Test` node until it is started once with `-reindex`.
+
+## 3.3.0
+
+- Serve Seldon state and current branch data to local wallets. Remove legacy
+  pool history calls from HTTP and WSS capabilities.
+- Reject private identifiers in public read parameters and subscriptions.
+  Recognize transparent payouts in decoded Seldon transactions.
+- Build the verifier through the node's `depends` configuration. Select the
+  GitHub branch with `NODE_BRANCH` in `docker/testnet/.env`.

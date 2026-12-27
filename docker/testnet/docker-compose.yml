@@ -12,8 +12,8 @@ services:
       context: ../node
       dockerfile: Dockerfile
       args:
-        # Branch of github.com/NeuraiProject/Neurai to build; its latest commit
-        # is used. The default is Neurai 0.9.0 Positronic: DePIN RPC 6, the PQ
+        # BuildKit fetches the latest tip of this GitHub branch on each build.
+        # The default branch supports DePIN RPC 6, the PQ
         # mode (RPC 7, ML-KEM-768) and the Seldon v1 verifier. Its indexes use a
         # newer format: a data volume written by a DePIN-Test node needs one
         # -reindex.

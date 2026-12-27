@@ -26,3 +26,17 @@ test('unsubscribing cancels pending retry', async () => {
   await jest.advanceTimersByTimeAsync(1000);
   expect(fetchAddressState).toHaveBeenCalledTimes(1);
 });
+
+test('a Seldon carrier is ignored but its transparent withdrawal is reported', async () => {
+  const { callRPC } = require('../../wss/rpc');
+  const fetchAddressState = jest.fn().mockResolvedValue({ status: 'paid', balance: { confirmed: 0n, unconfirmed: 1n } });
+  events.configure({ methods: { fetchAddressState } });
+  const carrier = { n: 0, scriptPubKey: { hex: '6a4d120e534c4431', addresses: ['a'] } };
+  callRPC.mockResolvedValueOnce({ txid: 'transfer', vin: [], vout: [carrier] });
+  await events.onRawTx('00');
+  expect(fetchAddressState).not.toHaveBeenCalled();
+  const payout = { n: 1, scriptPubKey: { address: 'a', addresses: [] } };
+  callRPC.mockResolvedValueOnce({ txid: 'withdrawal', vin: [], vout: [carrier, payout] });
+  await events.onRawTx('01');
+  expect(fetchAddressState).toHaveBeenCalledTimes(1);
+});

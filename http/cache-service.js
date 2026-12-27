@@ -5,8 +5,10 @@ function create() {
   const cacheable = new Set([
     "getaddressbalance", "getaddressdeltas", "getaddresstxids", "getaddressutxos",
     "getassetdata", "listaddressesbyasset", "listassetbalancesbyaddress", "listassets",
-    "decodeblock", "getbestblockhash", "getblock", "getblockchaininfo", "getblockcount",
-    "getblockhash", "getblockhashes", "getblockheader", "getchaintxstats", "getdifficulty",
+    // Keep active-branch lookups live during Seldon scans, including
+    // reorganizations at the same height. A block by hash can be reused.
+    "decodeblock", "getblock", "getblockcount",
+    "getblockhashes", "getblockheader", "getchaintxstats", "getdifficulty",
     "getpubkey", "gettxoutproof", "gettxoutsetinfo", "getmininginfo", "getnetworkinfo",
     "preciousblock", "verifychain", "verifytxoutproof", "help", "uptime", "decoderawtransaction",
     "decodescript", "checkaddressrestriction", "checkaddresstag", "checkglobalrestriction",

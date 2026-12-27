@@ -1,3 +1,4 @@
+const { containsPrivateIdentifier } = require('../publicChain');
 const { default: PQueue } = require('p-queue');
 const { whitelist, isWhitelisted } = require('./whitelist');
 const { createClients, parseExtraMethods } = require('./clients');
@@ -122,6 +123,8 @@ function create(rawCfg, globalConfig, injected = {}) {
     if (client) res.setHeader('x-rpc-client', client.name);
     if (!isAllowed(method, client))
       return sendJson(res, 404, { error: 'Not in whitelist', description: `Method ${method} is not supported` });
+    if (containsPrivateIdentifier(params))
+      return sendJson(res, 400, { error: 'Public chain data only' });
     if (method === 'listaddressesbyasset' && Array.isArray(params) && params[1] === true) {
       return sendJson(res, 404, {
         error: 'Not in whitelist',

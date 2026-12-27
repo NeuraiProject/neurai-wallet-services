@@ -42,20 +42,9 @@ const whitelist = [
   'getmempoolinfo',
   'getrawmempool',
   'getspentinfo',
-  // Seldon v1 private pool: fixed-size totals at the tip (Neurai 0.9.0
-  // Positronic). The node answers -8 while its network has no Seldon profile.
+  // The verifier profile and public totals are safe on a public endpoint.
+  // Account, key, report and proof methods require a private connection.
   'getseldonstate',
-  // Privacy-pool state threads (the node needs -spentindex -txindex). Pages are
-  // bounded by the node: 1000 transitions and 1 MiB of raw transactions.
-  // Neurai 0.9.0 Positronic removes these four getprivacypool* methods. They
-  // stay for the nodes that still serve them; a Positronic one answers
-  // "Method not found".
-  'getprivacypoolinfo',
-  'getprivacypoolupdates',
-  // The sealed chunks of a pool's history (the node needs -privacypoolindex):
-  // their list with each part's SHA-256, and one part per call, at most 1 MiB.
-  'getprivacypoolchunks',
-  'getprivacypoolchunk',
   // NIP-047 light-client data (the node needs -silentpaymentindex): public
   // tweaks and native v3 outputs per block. A receiver scans them with its own
   // scan key, so the node learns nothing. Range pages are bounded by the node:

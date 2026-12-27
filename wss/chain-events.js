@@ -20,6 +20,7 @@
 // recently touched, or marked dirty). That's a Fase 6 hardening concern; for
 // MVP we accept the per-block O(N subscribed addresses) RPC cost.
 
+const { publicAddresses } = require("../publicChain");
 const { callRPC } = require("./rpc");
 const chainState = require("./chain-state");
 const subscriptions = require("./subscriptions");
@@ -313,7 +314,8 @@ async function onRawTx(rawtxBuffer) {
   // Outputs: addresses are right there in the decoded tx.
   for (const vout of decoded.vout || []) {
     const spk = vout && vout.scriptPubKey;
-    const addresses = spk && Array.isArray(spk.addresses) ? spk.addresses : [];
+    const addresses = publicAddresses(spk);
+    if (!addresses.length) continue;
     const n = typeof vout.n === "number" ? vout.n : null;
     // Asset transfer outputs carry scriptPubKey.asset = {name, amount}.
     // Native outputs (type "pubkeyhash" / "scripthash") don't.
@@ -338,8 +340,8 @@ async function onRawTx(rawtxBuffer) {
         const prev = await callRPC("getrawtransaction", [vin.txid, true]);
         const prevVout = prev && Array.isArray(prev.vout) ? prev.vout[vin.vout] : null;
         const spk = prevVout && prevVout.scriptPubKey;
-        if (spk && Array.isArray(spk.addresses) && spk.addresses.length > 0) {
-          addr = spk.addresses[0];
+        addr = publicAddresses(spk)[0];
+        if (addr) {
           if (prevoutCache) prevoutCache.set(vin.txid, vin.vout, addr);
         }
       } catch {

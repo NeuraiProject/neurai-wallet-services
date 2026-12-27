@@ -1,3 +1,4 @@
+const { containsPrivateIdentifier } = require('../publicChain');
 // Node access needed by local wallet builders. Never expose node wallet/admin
 // commands: private keys and transaction construction stay on the client.
 const { callRPC } = require('./rpc');
@@ -7,22 +8,10 @@ const { toClientError, isThrottled } = require('../rpcError');
 const { filterRpcResult } = require('../rpcResults');
 const METHODS = Object.freeze([
   'getblockchaininfo', 'getblockcount', 'getblockhash', 'getblockheader',
-  // Pool recovery reads the confirmed state chain and independently checks
-  // the spent index. No proof generation or private wallet data is relayed.
+  // Public reads for the local wallet. The Seldon schedule is independent
+  // of Positronic. Only public totals and the verifier profile are relayed.
   'getbestblockhash', 'getblock', 'getspentinfo', 'getrawmempool', 'decoderawtransaction',
-  // Seldon v1 private pool: public totals at the tip (Neurai 0.9.0 Positronic).
   'getseldonstate',
-  // Neurai 0.9.0 Positronic removes the four getprivacypool* reads below. They
-  // stay for the nodes that still serve them; with a Positronic one the wallet
-  // gets node_code -32601 and falls back to getspentinfo.
-  // The confirmed state thread in pages (node -spentindex -txindex): one call
-  // replaces several reads per pool operation. The wallet still checks every
-  // transaction against its pinned instance.
-  'getprivacypoolinfo', 'getprivacypoolupdates',
-  // The sealed chunks of a pool's history (node -privacypoolindex): their list
-  // with each part's SHA-256, and one part at a time (at most 1 MiB). Public
-  // data; the wallet checks every part against the list and the live opening.
-  'getprivacypoolchunks', 'getprivacypoolchunk',
   // NIP-047 light-client scanning (node -silentpaymentindex): public tweaks
   // only; the wallet applies its scan key locally. getblock verbosity 3 lets it
   // recompute a record to audit the service.
@@ -46,6 +35,7 @@ async function handle(session, params) {
   requireSynced();
   if (!params || !METHODS.includes(params.method)) throw new MethodError(ERROR_CODES.METHOD_NOT_FOUND, 'Unsupported wallet RPC method');
   if (!Array.isArray(params.params)) throw new MethodError(ERROR_CODES.INVALID_PARAMS, 'RPC params must be an array');
+  if (containsPrivateIdentifier(params.params)) throw new MethodError(ERROR_CODES.INVALID_PARAMS, 'Public chain data only');
   try { return filterRpcResult(params.method, await callRPC(params.method, params.params)); }
   catch (error) {
     // Refused by the service-wide limit on reads that flush the node's state.

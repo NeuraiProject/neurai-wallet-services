@@ -185,3 +185,14 @@ test("only the password of Basic auth or a Bearer token counts as a key", () => 
   expect(presentedKey({ headers: {} })).toBeNull();
   expect(createClients([]).identify(req(`Bearer ${KEY}`), "127.0.0.1")).toBeNull();
 });
+
+test("Seldon credentials stay out of public RPC requests, responses and cache", async () => {
+  const rpc = jest.fn();
+  const { server } = await serve({}, rpc);
+  const key = "xsaudit1" + "0".repeat(410);
+  const rejected = await request(server, {body: {method: "getaddressutxos", params: [{addresses: [key]}]}});
+  expect(rejected.status).toBe(400);
+  expect(JSON.stringify(rejected.body)).not.toContain(key);
+  expect((await rpcCall(server, "importprivateviewkey")).status).toBe(404);
+  expect(rpc).not.toHaveBeenCalled();
+});

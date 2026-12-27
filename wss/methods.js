@@ -1,3 +1,4 @@
+const { containsPrivateIdentifier } = require("../publicChain");
 const { parseRawSats, nonNegativeSats } = require("../amounts");
 const walletRpc = require("./wallet-rpc");
 const sessionMod = require("./session");
@@ -257,6 +258,7 @@ const handlers = {
     if (!params || typeof params.address !== "string" || params.address.length === 0) {
       throw new MethodError(ERROR_CODES.INVALID_PARAMS, "address required");
     }
+    if (containsPrivateIdentifier(params.address)) throw new MethodError(ERROR_CODES.INVALID_PARAMS, "Transparent address required");
     const address = params.address;
     const assetsFilter = parseAssetsFilter(params.assets);
 
@@ -322,6 +324,8 @@ const handlers = {
       );
     }
     const addresses = params.addresses;
+    // Reject the whole request before the per-address error path can echo a key.
+    if (containsPrivateIdentifier(addresses)) throw new MethodError(ERROR_CODES.INVALID_PARAMS, "Transparent addresses required");
     if (addresses.length === 0) {
       return { results: [] };
     }
@@ -391,6 +395,7 @@ const handlers = {
     if (!params || typeof params.address !== "string" || params.address.length === 0) {
       throw new MethodError(ERROR_CODES.INVALID_PARAMS, "address required");
     }
+    if (containsPrivateIdentifier(params.address)) throw new MethodError(ERROR_CODES.INVALID_PARAMS, "Transparent address required");
     const address = params.address;
 
     // Asset filter: accepts the same shapes as address.subscribe.

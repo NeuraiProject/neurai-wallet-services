@@ -80,7 +80,7 @@ test('getnetworkinfo is public (reduced by rpcResults.js); slow or operator meth
   }
 });
 
-test.each(['getseldonstate', 'getblockchaininfo', 'getbestblockhash', 'getblockhash', 'getrawtransaction'])(
+test.each(['getseldonstate', 'getseldonupdates', 'getblockchaininfo', 'getbestblockhash', 'getblockhash', 'getrawtransaction'])(
   '%s stays live for local wallet synchronization', method => {
     expect(isWhitelisted(method)).toBe(true);
     expect(cacheServiceMod.create().shouldCache(method)).toBe(false);

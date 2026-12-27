@@ -89,7 +89,7 @@ POST-only route answers `GET` with `405` and `Allow: POST`.
 ### Seldon v1 over HTTP and WSS
 
 Use the public service for chain data. The local wallet in
-`@neuraiproject/neurai-privacy` 0.6.0 derives keys and scans confirmed
+`@neuraiproject/neurai-privacy` 0.6.1 derives keys and scans confirmed
 blocks on the client. A scan needs an unpruned node with `txindex=1`.
 Check the genesis independently before scanning. On testnet Seldon
 starts at block 10 and has its own `getblockchaininfo.seldon` schedule.
@@ -100,10 +100,11 @@ HTTP `/rpc` and WSS `wss/2` method `rpc.call` provide the following reads.
 | --- | --- |
 | `getblockchaininfo` | Read `seldon.active_for_next_block` independently of Positronic. |
 | `getseldonstate(profile)` | Pin the verifier and read public totals, height and tip hash. |
+| `getseldonupdates(startheight, endheight)` | Read only changed blocks in a range of up to 4096 heights. Resume at the returned `endheight + 1`. |
 | `getblockhash(height)`, `getbestblockhash()` | Resolve the active branch and recheck the final tip. |
 | `getblock(hash, 2)`, `getrawtransaction(txid, false)` | Read public carriers and the funding transaction. |
 
-The HTTP cache skips the schedule, pool totals, height-to-hash mapping and
+The HTTP cache skips the schedule, pool totals, update pages, height-to-hash mapping and
 tip hash. Restart a scan if the branch changes. WSS clients must negotiate
 `wss/2` and check `hello.wallet_rpc.methods`. Send a signed transaction
 explicitly via HTTP `sendrawtransaction` or WSS `tx.broadcast`.

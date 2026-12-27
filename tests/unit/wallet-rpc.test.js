@@ -44,6 +44,7 @@ test.each(['getbestblockhash', 'getblock', 'getspentinfo', 'getrawmempool', 'dec
 
 test.each([
   ['getseldonstate', []],
+  ['getseldonupdates', [10, 4105]],
   ['getseldonstate', ['ab'.repeat(32)]],
   ['getsilentpaymentindexinfo', []],
   ['getsilentpaymenttweaks', ['a'.repeat(64), 'hex']],

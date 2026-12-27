@@ -1,6 +1,6 @@
 {
   "name": "neurai-wallet-services",
-  "version": "3.3.4",
+  "version": "3.3.5",
   "description": "Neurai wallet services: live address push, tx broadcast and DePIN RPC 6 and 7 relay (JSON-RPC over WSS and HTTP). Backend for mobile and light wallets.",
   "main": "index.js",
   "dependencies": {

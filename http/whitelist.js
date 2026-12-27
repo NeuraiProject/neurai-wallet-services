@@ -45,6 +45,7 @@ const whitelist = [
   // The verifier profile and public totals are safe on a public endpoint.
   // Account, key, report and proof methods require a private connection.
   'getseldonstate',
+  'getseldonupdates',
   // NIP-047 light-client data (the node needs -silentpaymentindex): public
   // tweaks and native v3 outputs per block. A receiver scans them with its own
   // scan key, so the node learns nothing. Range pages are bounded by the node:

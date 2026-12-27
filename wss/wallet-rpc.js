@@ -9,9 +9,10 @@ const { filterRpcResult } = require('../rpcResults');
 const METHODS = Object.freeze([
   'getblockchaininfo', 'getblockcount', 'getblockhash', 'getblockheader',
   // Public reads for the local wallet. The Seldon schedule is independent
-  // of Positronic. Only public totals and the verifier profile are relayed.
+  // of Positronic. Read keys and account scans stay on the client.
   'getbestblockhash', 'getblock', 'getspentinfo', 'getrawmempool', 'decoderawtransaction',
   'getseldonstate',
+  'getseldonupdates',
   // NIP-047 light-client scanning (node -silentpaymentindex): public tweaks
   // only; the wallet applies its scan key locally. getblock verbosity 3 lets it
   // recompute a record to audit the service.

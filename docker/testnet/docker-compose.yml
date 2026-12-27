@@ -29,6 +29,8 @@ services:
     environment:
       # ── Network ──────────────────────────────────────────────────────────
       NEURAI_TESTNET: "1"
+      # Optional outbound peers in addition to DNS discovery (protocol 70032).
+      NEURAI_TESTNET_ADDNODES: "${NEURAI_TESTNET_ADDNODES:-}"
       # NEURAI_LISTEN: 1 to accept inbound P2P connections
       NEURAI_LISTEN: "0"
       NEURAI_REST: "1"
@@ -88,9 +90,8 @@ services:
       # ── Data ─────────────────────────────────────────────────────────────
       NEURAI_DATADIR: "/data"
 
-    # The reset testnet node refuses a data directory from the previous
-    # testnet ("Incorrect or no genesis block found"). Nothing in it needs to
-    # be kept: remove the old volume once with `docker compose down -v`.
+    # This volume holds the DePIN wallet. Keep it when changing peers or
+    # rebuilding the node. A stall at height 10 can mean no 70032 peers.
     volumes:
       - neurai_data_testnet:/data
 

@@ -787,6 +787,37 @@ Defaults (all overridable in `.env`):
   SHA with a `-dirty` suffix because `autogen.sh` regenerates build files that
   the node repository tracks; that suffix does not mean modified sources.
 
+### Testnet peer recovery
+
+At block 10 the node drops peers below protocol 70032. If blocks stop at 10
+while headers advance, run these checks from `docker/testnet`. Compare the
+block and header counts even if `verificationprogress` reports 1.
+
+```sh
+docker compose exec -T neuraid neurai-cli -datadir=/data getblockchaininfo
+docker compose exec -T neuraid neurai-cli -datadir=/data getpeerinfo
+docker compose exec -T neuraid tail -100 /data/testnet/debug.log | grep 'obsolete version'
+```
+
+If all peers are rejected with version 70031, upgrade a reachable testnet
+seed or use another synchronized node that accepts P2P connections on
+port 19100 and advertises 70032 or newer. Replace the example hostname
+below with that peer. The following command retries until the next restart.
+
+```sh
+docker compose exec -T neuraid neurai-cli -datadir=/data addnode peer.example.org:19100 add
+```
+
+For persistent connections, set `NEURAI_TESTNET_ADDNODES=peer.example.org:19100`
+in `docker/testnet/.env`. Separate multiple addresses with commas and no
+spaces. Use brackets around IPv6 addresses. Rebuild once to pick up the
+updated entrypoint with `docker compose up -d --build neuraid`. Later changes
+only need `docker compose up -d neuraid`. DNS discovery stays enabled.
+
+Check `getpeerinfo` for the connected peer's version and confirm that
+`getblockcount` advances. Keep the data volume and its DePIN identity.
+Changing peers requires neither reindexing nor an incoming port on this client.
+
 ## Deployment behind HestiaCP (or any nginx)
 
 The proxy listens plain WS internally. Your nginx terminates TLS with a
@@ -1056,15 +1087,10 @@ What changed in the service:
   `opendepin`/`closedepin`/`sealdepin`, PQ wallet commands, wallet
   passphrase commands); none of them is exposed.
 
-**Deploying.** The reset testnet is a new chain with no users to carry over,
-so the node starts on an empty volume. A data directory from the previous
-testnet is refused ("Incorrect or no genesis block found") and holds nothing
-worth keeping; this service keeps no state on disk.
-
-```sh
-docker compose -f docker/testnet/docker-compose.yml down -v   # deletes the old node volume
-docker compose -f docker/testnet/docker-compose.yml up -d --build
-```
+**Deploying.** The testnet reset required a fresh volume only when migrating
+from the previous genesis. Keep the current volume and back up the DePIN
+wallet before making changes. See [testnet peer recovery](#testnet-peer-recovery)
+if the node stalls at block 10.
 
 The node creates a fresh dedicated wallet and, from it, a new DePIN pool key
 that clients pin on first use; back that wallet up from now on (see

@@ -2,6 +2,24 @@
 set -euo pipefail
 
 DATA_DIR="${NEURAI_DATADIR:-/data}"
+
+# Keep outbound testnet peers across container restarts. Pass separate
+# arguments so a value can never add directives to neurai.conf.
+if [[ "${NEURAI_TESTNET:-1}" == 1 && -n "${NEURAI_TESTNET_ADDNODES:-}" ]]; then
+  peer_re='^([[:alnum:]][[:alnum:]_.-]*|\[[[:xdigit:]:.]+\])(:([0-9]{1,5}))?$'
+  remaining="$NEURAI_TESTNET_ADDNODES,"
+  while [[ -n "$remaining" ]]; do
+    peer=${remaining%%,*}
+    remaining=${remaining#*,}
+    if [[ ! "$peer" =~ $peer_re ]] ||
+       (( 10#${BASH_REMATCH[3]:-19100} < 1 || 10#${BASH_REMATCH[3]:-19100} > 65535 )); then
+      echo "[entrypoint] Invalid NEURAI_TESTNET_ADDNODES. Use comma-separated host[:port] entries." >&2
+      exit 1
+    fi
+    set -- "$@" "-addnode=$peer"
+  done
+fi
+
 mkdir -p "$DATA_DIR"
 
 cat > "$DATA_DIR/neurai.conf" <<EOF

@@ -654,7 +654,7 @@ In the classic mode, the node and SDK support legacy and strict ECDSA identities
 
 Abuse control still shares one per-IP DePIN budget across HTTP/WSS. The node applies its own signature/current-permission checks and per-address quotas. Ordinary chain queries keep their existing positional contracts. Pool readiness is decided by the node itself rather than the service's address-index sync gate.
 
-DePIN messaging requires an RPC 6 node and pool. The service installs `@neuraiproject/neurai-rpc@0.12.0` from the npm lockfile (protocols 6 and 7).
+DePIN messaging requires an RPC 6 node and pool. The service installs `@neuraiproject/neurai-rpc@0.12.1` from the npm lockfile (protocols 6 and 7).
 
 ### DePIN RPC 7 (PQ mode)
 
@@ -1259,3 +1259,8 @@ is unchanged, but Positronic uses a newer index format and refuses the data of a
   Recognize transparent payouts in decoded Seldon transactions.
 - Build the verifier through the node's `depends` configuration. Select the
   GitHub branch with `NODE_BRANCH` in `docker/testnet/.env`.
+
+## 3.3.1
+
+Use the published `@neuraiproject/neurai-rpc` 0.12.1 with the Seldon RPC catalog.
+The public HTTP and WebSocket allowlists remain unchanged.

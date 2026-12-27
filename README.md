@@ -758,8 +758,8 @@ Defaults (all overridable in `.env`):
   `release-0.9.0-Positronic-Beta`, with DePIN RPC 6 and 7). Every build takes
   the branch's latest commit. Use a recent BuildKit with Dockerfile frontend
   1.18 or later. Running `docker compose up -d --build` updates the node
-  when the branch advances. The build passes the Seldon verifier from
-  `depends` to `configure` and checks `SELDON_ARCHIVE` before compiling C++.
+  when the branch advances. The node's `configure` script uses `CONFIG_SITE`
+  to locate the Seldon verifier built by `depends` and checks that it links.
   From `docker/testnet`, run
   `docker compose exec neuraid neurai-cli -datadir=/data getblockchaininfo`
   and check that `seldon.activation_height` is 10.
